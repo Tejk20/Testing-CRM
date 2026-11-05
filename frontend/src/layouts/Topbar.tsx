@@ -1,6 +1,7 @@
-import { Bell, Building2, ChevronDown, Menu, User } from 'lucide-react'
+import { Bell, Building2, Menu, User } from 'lucide-react'
 import { useLocation } from 'react-router'
 import { moduleRoutes } from '@/config/routes.ts'
+import { demoWorkspace } from '@/config/workspace.ts'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -60,17 +61,16 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         a title and an aria-label that makes the placeholder status explicit.
       */}
       <div className="flex items-center gap-0.5">
-        {/* Organisation selector placeholder */}
-        <button
-          type="button"
-          title="Organisation selector — not yet functional"
-          aria-label="Organisation selector (placeholder)"
-          className="hidden sm:flex items-center gap-1.5 rounded px-2.5 py-1.5 text-sm text-ink-soft hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+        {/* Read-only demo identity until workspace membership is connected. */}
+        <div
+          title="Demo workspace. Company switching is not connected."
+          aria-label={`${demoWorkspace.companyName}, demo workspace`}
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-ink-soft"
         >
           <Building2 size={15} aria-hidden="true" className="shrink-0 text-muted" />
-          <span>Snatcho Labs</span>
-          <ChevronDown size={13} aria-hidden="true" className="text-muted" />
-        </button>
+          <span>{demoWorkspace.companyName}</span>
+          <span className="rounded border border-line px-1.5 py-0.5 text-[10px] text-muted">Demo</span>
+        </div>
 
         {/* Notifications placeholder */}
         <button
