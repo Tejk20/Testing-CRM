@@ -33,7 +33,7 @@ import pandas as pd
 # CONFIGURATION
 # ---------------------------------------------------------
 
-SUPPORTED_EXTENSIONS = {".xlsx"}
+SUPPORTED_EXTENSIONS = {".xlsx", ".xlsm"}
 DEFAULT_MAX_FILE_MB = 30
 
 HEADER_KEYWORDS = {
@@ -82,6 +82,10 @@ class SheetInspection:
     detected_headers: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
+    @property
+    def header_found(self) -> bool:
+        return self.likely_header_row is not None
+
 
 @dataclass
 class IngestedWorkbook:
@@ -93,11 +97,34 @@ class IngestedWorkbook:
     sheet_names: list[str]
     sheets: dict[str, pd.DataFrame]
     inspections: list[SheetInspection]
-    original_bytes: bytes
 
     @property
     def file_size_mb(self) -> float:
         return self.file_size_bytes / (1024 * 1024)
+
+    @property
+    def file_name(self) -> str:
+        return self.filename
+
+    def extract_table(self, sheet_name: str, header_row: int | None = None) -> pd.DataFrame:
+        """Slice a raw sheet at its header row. Adds lineage; values are not coerced."""
+        raw = self.get_sheet(sheet_name)
+        h = self.get_inspection(sheet_name).likely_header_row if header_row is None else header_row
+        if h is None:
+            raise ValueError(f"No header row detected in '{sheet_name}'.")
+        headers, seen = [], {}
+        for i, cell in enumerate(raw.iloc[h].tolist()):
+            name = re.sub(r"\s+", " ", clean_cell(cell)) or f"unnamed_{i}"
+            seen[name] = seen.get(name, 0) + 1
+            headers.append(name if seen[name] == 1 else f"{name}_{seen[name]}")
+        body = raw.iloc[h + 1:].copy()
+        body.columns = headers
+        body = body.dropna(how="all")
+        source_rows = (body.index + 1).tolist()          # matches the Excel row number
+        body.insert(0, "_source_file", self.filename)
+        body.insert(1, "_source_sheet", sheet_name)
+        body.insert(2, "_source_row", source_rows)
+        return body.reset_index(drop=True)
 
     def get_sheet(self, sheet_name: str) -> pd.DataFrame:
         """Return a copy of a raw sheet."""
@@ -195,88 +222,64 @@ def clean_cell(value: Any) -> str:
     return str(value).strip()
 
 
-def score_header_row(row: pd.Series) -> int:
-    """
-    Estimate whether a row contains column headings.
-
-    This does NOT automatically certify the detected row.
-    """
-
-    values = [
-        clean_cell(value).lower()
-        for value in row.tolist()
-    ]
-
-    non_empty = [value for value in values if value]
-
-    if not non_empty:
-        return 0
-
-    keyword_matches = sum(
-        1 for value in non_empty
-        if value in HEADER_KEYWORDS
-        or any(keyword in value for keyword in HEADER_KEYWORDS)
-    )
-
-    uniqueness = len(set(non_empty)) / len(non_empty)
-
-    score = keyword_matches * 2
-
-    if uniqueness >= 0.8:
-        score += 2
-
-    if len(non_empty) >= 3:
-        score += 1
-
-    return score
+_NUMERIC_TEXT = re.compile(r"^\(?-?\s*[₹$€]?\s*[\d,]+(\.\d+)?\s*%?\)?$")
 
 
-def detect_header(df: pd.DataFrame) -> tuple[
-    int | None,
-    str,
-    list[str],
-]:
-    """
-    Search the first 30 rows for a likely header.
+def is_numeric_cell(value: Any) -> bool:
+    """Numbers and number-like text: 1200, '₹1,20,000', '(300)', '12%'."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return not pd.isna(value)
+    return bool(_NUMERIC_TEXT.match(clean_cell(value)))
 
-    Returns:
-        row index, confidence level, detected header labels.
-    """
 
-    if df.empty:
-        return None, "NONE", []
+def keyword_hits(texts: list[str]) -> int:
+    """Whole-word matches only, so 'count' does not match 'account'."""
+    hits = 0
+    for text in texts:
+        t = re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+        if any(re.search(rf"\b{re.escape(k)}\b", t) for k in HEADER_KEYWORDS):
+            hits += 1
+    return hits
 
-    best_row = None
-    best_score = 0
 
-    for row_index in range(min(30, len(df))):
-        score = score_header_row(df.iloc[row_index])
-
-        if score > best_score:
-            best_score = score
-            best_row = row_index
-
-    if best_row is None:
-        return None, "NONE", []
-
-    detected_headers = [
-        clean_cell(value)
-        for value in df.iloc[best_row].tolist()
-    ]
-
-    detected_headers = [
-        value if value else f"Unnamed_{index}"
-        for index, value in enumerate(detected_headers)
-    ]
-
-    if best_score >= 8:
+def score_header_row(df: pd.DataFrame, row_index: int) -> tuple[float, str]:
+    """Structure first (mostly text, unique labels, numeric data beneath); keywords are a small bonus."""
+    row = df.iloc[row_index].tolist()
+    cells = [c for c in row if clean_cell(c)]
+    texts = [clean_cell(c) for c in cells if isinstance(c, str) and not is_numeric_cell(c)]
+    if len(texts) < 2:
+        return 0.0, "NONE"
+    below = [c for c in df.iloc[row_index + 1: row_index + 6].to_numpy().ravel() if clean_cell(c)]
+    if not below:
+        return 0.0, "NONE"
+    numeric_share = sum(is_numeric_cell(c) for c in below) / len(below)
+    fill = len(texts) / len(cells)
+    uniqueness = len({t.lower() for t in texts}) / len(texts)
+    score = len(texts) * fill * uniqueness * (1 + numeric_share) + 0.25 * keyword_hits(texts)
+    if fill >= 0.9 and uniqueness >= 0.9 and numeric_share >= 0.3:
         confidence = "HIGH"
-    elif best_score >= 4:
+    elif len(texts) >= 3:
         confidence = "MEDIUM"
     else:
         confidence = "LOW"
+    return round(score, 2), confidence
 
-    return best_row, confidence, detected_headers
+
+def detect_header(df: pd.DataFrame) -> tuple[int | None, str, list[str]]:
+    """Search the first 30 rows. Returns (row index, confidence, header labels)."""
+    if df.empty:
+        return None, "NONE", []
+    best_row, best_score, best_conf = None, 0.0, "NONE"
+    for i in range(min(30, len(df))):
+        score, conf = score_header_row(df, i)
+        if score > best_score:
+            best_row, best_score, best_conf = i, score, conf
+    if best_row is None:
+        return None, "NONE", []
+    headers = [clean_cell(v) or f"Unnamed_{i}" for i, v in enumerate(df.iloc[best_row].tolist())]
+    return best_row, best_conf, headers
 
 
 # ---------------------------------------------------------
@@ -329,7 +332,7 @@ def inspect_sheet(
 
 def ingest_workbook(
     uploaded_file: Any,
-    report_type: str,
+    report_type: str | None = None,
     reporting_period: str | None = None,
     max_file_mb: int = DEFAULT_MAX_FILE_MB,
 ) -> IngestedWorkbook:
@@ -343,41 +346,36 @@ def ingest_workbook(
 
     if uploaded_file is None:
         raise ValueError("No file was provided.")
-
     filename = getattr(uploaded_file, "name", "uploaded.xlsx")
-
     try:
         file_bytes = uploaded_file.getvalue()
     except AttributeError:
-        raise ValueError(
-            "File object must provide a getvalue() method."
-        )
+        raise ValueError("File object must provide a getvalue() method.")
+    return ingest_bytes(filename, file_bytes, report_type, reporting_period, max_file_mb)
 
+
+def ingest_bytes(
+    filename: str,
+    file_bytes: bytes,
+    report_type: str | None = None,
+    reporting_period: str | None = None,
+    max_file_mb: int = DEFAULT_MAX_FILE_MB,
+) -> IngestedWorkbook:
     validate_file(filename, file_bytes, max_file_mb)
 
     file_hash = calculate_file_hash(file_bytes)
 
     try:
-        excel_file = pd.ExcelFile(
-            io.BytesIO(file_bytes),
-            engine="openpyxl",
-        )
+        with pd.ExcelFile(io.BytesIO(file_bytes), engine="openpyxl") as excel_file:
+            sheet_names = excel_file.sheet_names
 
-        sheet_names = excel_file.sheet_names
+            if not sheet_names:
+                raise ValueError("Workbook contains no worksheets.")
 
-        if not sheet_names:
-            raise ValueError("Workbook contains no worksheets.")
-
-        sheets = {}
-
-        for sheet_name in sheet_names:
-            sheets[sheet_name] = pd.read_excel(
-                excel_file,
-                sheet_name=sheet_name,
-                header=None,
-                dtype=object,
-            )
-
+            sheets = {
+                name: pd.read_excel(excel_file, sheet_name=name, header=None, dtype=object)
+                for name in sheet_names
+            }
     except Exception as exc:
         raise ValueError(
             f"Unable to read '{filename}'. "
@@ -385,26 +383,17 @@ def ingest_workbook(
             f"Technical detail: {exc}"
         ) from exc
 
-    inspections = [
-        inspect_sheet(sheet_name, dataframe)
-        for sheet_name, dataframe in sheets.items()
-    ]
-
-    detected_period = detect_reporting_period(
-        filename,
-        reporting_period,
-    )
+    inspections = [inspect_sheet(name, df) for name, df in sheets.items()]
 
     return IngestedWorkbook(
         filename=filename,
         report_type=report_type,
         file_hash=file_hash,
         file_size_bytes=len(file_bytes),
-        reporting_period=detected_period,
+        reporting_period=detect_reporting_period(filename, reporting_period),
         sheet_names=sheet_names,
         sheets=sheets,
         inspections=inspections,
-        original_bytes=file_bytes,
     )
 
 
@@ -507,3 +496,7 @@ def get_sheet_inventory(
         }
         for item in workbook.inspections
     ])
+
+IngestionResult = IngestedWorkbook        # name my engine/standardization.py imports
+def _is_blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or bool(pd.isna(value))
