@@ -18,6 +18,7 @@
   --color-accent: #f36b21;
   --color-positive: #1c7a18;
   --color-gold: #c4a24a;
+  --color-danger: #b42318;
 }
 
 @layer base {

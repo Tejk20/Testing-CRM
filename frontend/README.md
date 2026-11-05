@@ -1,6 +1,6 @@
 # Analytical CRM frontend
 
-Web client for **Analytical CRM**, developed by **Snatcho Labs**. The responsive application shell now includes a CEO dashboard for the **SunRaj Travels demo workspace**. Other module pages remain placeholders.
+Web client for **Analytical CRM**, developed by **Snatcho Labs**. The responsive application shell includes a CEO dashboard for the **SunRaj Travels demo workspace**. Separate account/onboarding screens provide a clearly labelled UI preview; they do not authenticate users. Other module pages remain placeholders.
 
 The Streamlit prototype at the repository root is separate and is not used by this app.
 
@@ -53,7 +53,29 @@ src/
 
 `src/config/routes.ts` supplies module navigation metadata; `src/app/router.tsx` registers the routes. Existing placeholder pages retain their `PageFrame` and stage notice. The dashboard opts into the full-width frame without that notice.
 
-The existing desktop sidebar, mobile drawer and topbar are retained. `src/config/workspace.ts` supplies the read-only SunRaj demo identity and workspace/company identifiers. It is not an authentication or membership system. Notifications and the account menu remain placeholders; company and role switching are not implemented.
+The existing desktop sidebar, mobile drawer and topbar are retained. `src/config/workspace.ts` supplies the read-only SunRaj demo identity and workspace/company identifiers. It is not an authentication or membership system. Notifications and the account menu remain placeholders; real company and role switching are not implemented.
+
+## Authentication and organization UI preview
+
+The existing `/` redirect and all business-module routes remain unchanged. A separate `AuthLayout` contains:
+
+| Route | Screen |
+| --- | --- |
+| `/login` | Login form preview |
+| `/register` | Registration form preview |
+| `/forgot-password` | Password recovery request preview |
+| `/onboarding` | Organization and first-company draft |
+| `/workspaces` | SunRaj demo selection and local draft review |
+
+Open `/login` directly or follow links within the preview flow. The layout reuses the application name, PageFrame, Badge, SkipLink, typography and color tokens. Shared form fields provide labels, hints, `aria-invalid`/described errors, password visibility controls and accessible pending/error feedback. A danger color token supports validation without changing the existing palette. Submit controls disable duplicate submission, and invalid forms focus the first invalid field.
+
+`AuthPreviewService` and `OrganizationPreviewService` are injectable, typed **preview operations**, not confirmed authentication API contracts. There are no HTTP endpoints, accepted credentials, account lookups, email sends, identity tokens, authenticated sessions or route guards. Auth receipts explicitly return `authenticated: false`; organization receipts return `persisted: false`. Setting an API origin does not change this behavior.
+
+Use sample details. Passwords are only held in local form state while editing and are cleared after a completed preview; they are not written to storage, URL state or receipts. The demo services do not verify them. Registration's eight-character check is a provisional UI demonstration, not an approved production password policy.
+
+Organization names and initial company preferences become an in-memory draft scoped to AuthLayout. Reloading or leaving the preview flow clears the draft. Drafts have no server IDs, memberships or licenses. Selecting a draft links to its review form; only the existing SunRaj demo can open the existing dashboard. Workspace selection does not imply authentication or access grants.
+
+Before live authentication is enabled, Sarvesh must confirm sign-in/registration/recovery/session contracts, verification/invitation behavior, password policy, organization/company creation and authoritative workspace memberships. See [backend dependencies](docs/backend-api-dependencies.md). No session persistence or role assignment should be inferred from these preview interfaces.
 
 ## CEO dashboard
 
@@ -100,7 +122,7 @@ Pending decisions are tracked separately:
 
 ## Verification
 
-`npm test` runs all frontend tests using Node's built-in runner and TypeScript support. API tests use injected fetch fixtures and a reserved `.invalid` domain; no actual endpoints or servers are contacted. They cover request configuration, JSON/multipart handling, response validation, cancellation, timeouts, error recovery and analytical-value preservation. `npm run test:dashboard` remains available for the original dashboard regression suite. Build and lint remain the existing project commands.
+`npm test` runs all frontend tests using Node's built-in runner and TypeScript support. API tests use injected fetch fixtures and a reserved `.invalid` domain; no actual endpoints or servers are contacted. They cover request configuration, JSON/multipart handling, response validation, cancellation, timeouts, error recovery and analytical-value preservation. Auth/onboarding tests cover input validation, explicitly unauthenticated receipts, cancellation, draft isolation and demo workspace scope. `npm run test:dashboard` remains available for the original dashboard regression suite. Build and lint remain the existing project commands.
 
 ## Remaining dependencies and scope
 
@@ -109,4 +131,4 @@ Pending decisions are tracked separately:
 - **Nihar:** see the separate [analytics dependency document](docs/analytics-dependencies.md).
 - **Tejas:** automation/event contracts when those features are scheduled.
 
-Authentication, registration, onboarding, billing, permissions, company switching, other role dashboards and all unrelated business modules are unchanged. The Python Streamlit prototype and backend scaffolds are untouched. Frontend scope identifiers prepare integration; they do not implement multi-tenancy or role enforcement.
+Authentication/onboarding **UI previews** are implemented. Backend authentication, billing, permissions, real company switching, other role dashboards and unrelated business modules remain unimplemented or unchanged. The Python Streamlit prototype and backend scaffolds are untouched. Frontend scope identifiers and drafts do not implement multi-tenancy or role enforcement.

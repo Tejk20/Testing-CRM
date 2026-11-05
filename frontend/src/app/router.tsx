@@ -8,12 +8,25 @@ import { OperationsPage } from '@/features/operations/OperationsPage.tsx'
 import { ReportsPage } from '@/features/reports/ReportsPage.tsx'
 import { SalesPage } from '@/features/sales/SalesPage.tsx'
 import { SettingsPage } from '@/features/settings/SettingsPage.tsx'
+import { LoginPage } from '@/features/auth/LoginPage.tsx'
+import { RegisterPage } from '@/features/auth/RegisterPage.tsx'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage.tsx'
+import { OrganizationOnboardingPage } from '@/features/onboarding/OrganizationOnboardingPage.tsx'
+import { WorkspaceSelectionPage } from '@/features/onboarding/WorkspaceSelectionPage.tsx'
 import { AppShell } from '@/layouts/AppShell.tsx'
+import { AuthLayout } from '@/layouts/AuthLayout.tsx'
 import { NotFoundPage } from '@/pages/NotFoundPage.tsx'
 
 export function AppRoutes() {
   return (
     <Routes>
+      <Route element={<AuthLayout />}>
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="onboarding" element={<OrganizationOnboardingPage />} />
+        <Route path="workspaces" element={<WorkspaceSelectionPage />} />
+      </Route>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />

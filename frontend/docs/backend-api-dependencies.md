@@ -29,6 +29,16 @@ No upload UI, fake upload response, job polling or ingestion HTTP implementation
 
 ## Shared transport
 
+### Authentication and organization onboarding
+
+Login, registration, recovery, organization-draft and demo workspace-selection screens now exist under a separate AuthLayout. Their injectable preview services are local-only. An `authenticated: false` preview receipt is not a proposed session wire format, and a `persisted: false` organization draft is not an organization-creation response.
+
+Confirm the actual authentication methods/endpoints and session response, verification/invitation flow, password rules, reset-token/email behavior, safe error/field-validation format, session restoration/expiry/logout and credential/CSRF requirements. No accepted credentials, tokens, auth guards or browser session storage have been added.
+
+Confirm organization-versus-company ownership, creation/joining/invitation contracts, initial company preferences, persistence and authoritative workspace membership/role payloads. UI drafts must not grant administrator roles or become company data contexts. The preview catalog currently contains only SunRaj's existing demo, not an authenticated user's organizations.
+
+### Transport conventions
+
 Confirm session/credential transport, CORS requirements, error response formats and status codes, and request-duration expectations. Authentication/refresh behavior is deliberately not implemented. Fetch retains its browser credential default unless an agreed adapter explicitly sets `credentials`.
 
 `VITE_API_BASE_URL` is an HTTP(S) origin only. Any confirmed API/version prefix belongs in the supplied request path. `VITE_API_TIMEOUT_MS` defaults to 15000; request bindings can override this once upload/job timing is agreed. Values are validated only on a real request, so absent configuration does not break the mock dashboard.
