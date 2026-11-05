@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { WorkspaceScope } from '@/config/workspace.ts'
+import { toServiceError, type ServiceError } from '@/lib/api/errors.ts'
+import { assertDashboardScope } from './services/dashboardResponse.ts'
 import type { CeoDashboardData, CeoDashboardService } from './types.ts'
 
 type DashboardSnapshot = {
   requestKey: string
   service: CeoDashboardService
   data: CeoDashboardData | null
-  failed: boolean
+  error: ServiceError | null
 }
 
 export function useCeoDashboard(service: CeoDashboardService, scope: WorkspaceScope, verticalId: string | null) {
@@ -17,19 +19,18 @@ export function useCeoDashboard(service: CeoDashboardService, scope: WorkspaceSc
 
   useEffect(() => {
     const controller = new AbortController()
+    const query = { workspaceId: scope.workspaceId, companyId: scope.companyId, verticalId: verticalId ?? undefined }
     Promise.resolve().then(() => {
       controller.signal.throwIfAborted()
-      return service.load({ workspaceId: scope.workspaceId, companyId: scope.companyId, verticalId: verticalId ?? undefined }, { signal: controller.signal })
+      return service.load(query, { signal: controller.signal })
     })
       .then((data) => {
         if (controller.signal.aborted) return
-        if (data.workspace.workspaceId !== scope.workspaceId || data.workspace.companyId !== scope.companyId || data.selectedVerticalId !== verticalId) {
-          throw new Error('The dashboard response does not match the requested workspace and filter.')
-        }
-        setSnapshot({ requestKey, service, data, failed: false })
+        assertDashboardScope(data, query)
+        setSnapshot({ requestKey, service, data, error: null })
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setSnapshot((previous) => ({ requestKey, service, data: previous?.data ?? null, failed: true }))
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) setSnapshot((previous) => ({ requestKey, service, data: previous?.data ?? null, error: toServiceError(cause) }))
       })
 
     return () => {
@@ -40,6 +41,7 @@ export function useCeoDashboard(service: CeoDashboardService, scope: WorkspaceSc
   const data = snapshot?.data?.workspace.workspaceId === scope.workspaceId && snapshot.data.workspace.companyId === scope.companyId
     ? snapshot.data : null
   const status = snapshot?.requestKey !== requestKey || snapshot.service !== service
-    ? 'loading' : snapshot.failed ? 'error' : 'success'
-  return { status, data, retry }
+    ? 'loading' : snapshot.error ? 'error' : 'success'
+  const error = status === 'error' ? snapshot?.error ?? null : null
+  return { status, data, error, retry }
 }

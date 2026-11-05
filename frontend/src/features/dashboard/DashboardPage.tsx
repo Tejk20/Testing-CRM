@@ -23,7 +23,7 @@ type DashboardPageProps = {
 export function DashboardPage({ service = mockDashboardService, scope = demoWorkspace.scope }: DashboardPageProps) {
   const [verticalId, setVerticalId] = useState<string | null>(null)
   const [sort, setSort] = useState<VerticalSort>({ key: 'sales', direction: 'descending' })
-  const { data, status, retry } = useCeoDashboard(service, scope, verticalId)
+  const { data, status, error, retry } = useCeoDashboard(service, scope, verticalId)
   const currency = data?.currency ?? 'INR'
   const isDemo = data?.source.kind === 'demo'
   const companyName = data?.workspace.companyName ?? (
@@ -74,7 +74,7 @@ export function DashboardPage({ service = mockDashboardService, scope = demoWork
         <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-line bg-paper px-5 py-4">
           <div>
             <p className="text-xs text-muted">Reporting period</p>
-            <p className="mt-1 text-sm font-medium">{data?.period.label ?? 'Loading snapshot…'}</p>
+            <p className="mt-1 text-sm font-medium">{data?.period.label ?? (status === 'error' ? 'Unavailable' : 'Loading snapshot…')}</p>
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <div>
@@ -97,7 +97,7 @@ export function DashboardPage({ service = mockDashboardService, scope = demoWork
         <p role="status" className="sr-only">{status === 'loading' ? 'Loading dashboard.' : status === 'error' ? 'Dashboard could not be loaded.' : `${data?.verticals.length ?? 0} business vertical${data?.verticals.length === 1 ? '' : 's'} shown.`}</p>
 
         {status === 'error' ? (
-          <DataState kind="error" title="Dashboard unavailable" description="The requested snapshot could not be loaded. Try again or change the business vertical." onRetry={retry} />
+          <DataState kind="error" title="Dashboard unavailable" description={error?.message ?? 'The requested snapshot could not be loaded.'} onRetry={error?.retryable ? retry : undefined} />
         ) : !data ? (
           <DataState kind="loading" title="Loading executive snapshot" description="Preparing the selected company's business performance." />
         ) : data.verticals.length === 0 ? (

@@ -1,4 +1,5 @@
 import type { WorkspaceScope } from '../../config/workspace.ts'
+import type { ServiceRequestOptions } from '../../lib/api/client.ts'
 
 /** Provisional frontend contract, not a declaration of existing HTTP endpoints. */
 export type CeoDashboardQuery = WorkspaceScope & { readonly verticalId?: string }
@@ -45,7 +46,7 @@ export type CeoDashboardData = {
 }
 
 export interface CeoDashboardService {
-  load(query: CeoDashboardQuery, options?: { signal?: AbortSignal }): Promise<CeoDashboardData>
+  load(query: CeoDashboardQuery, options?: ServiceRequestOptions): Promise<CeoDashboardData>
 }
 
 export type VerticalSortKey = 'name' | 'transactions' | 'sales' | 'profit' | 'reportedMarginPercent'

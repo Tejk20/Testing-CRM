@@ -28,6 +28,7 @@ The dev server serves http://localhost:5173. Visiting `/` redirects to Dashboard
 
 ```bash
 npm run lint
+npm test
 npm run test:dashboard
 npm run build
 npm run preview
@@ -45,7 +46,7 @@ src/
   features/       one folder per product module
   hooks/          shared hooks
   layouts/        shell, module links, page frame
-  lib/            number/currency formatting
+  lib/            number/currency formatting and shared API transport
   pages/          routes that are not a product module
   styles/         Tailwind entry and design tokens
 ```
@@ -70,7 +71,11 @@ The five sample rows reproduce `app.py:548–555`, including Ticketing, Holidays
 
 ## API
 
-No HTTP requests are made. `VITE_API_BASE_URL` remains unused until a real contract exists; no endpoints or session behavior are invented. Do not put secrets in any `VITE_` variable.
+The application still defaults to mock data and makes no dashboard HTTP requests. A configured API origin does **not** automatically activate live mode. No endpoints or session behavior are invented. Do not put secrets in any `VITE_` variable.
+
+`src/lib/api/client.ts` is a dependency-free fetch client. `src/config/api.ts` creates the shared client from `VITE_API_BASE_URL` and `VITE_API_TIMEOUT_MS` (default 15000). Construction makes no requests; missing/invalid live configuration is reported only when a real request is attempted. The base URL must be an HTTP(S) origin; confirmed path/version prefixes are supplied by the feature adapter.
+
+Requests explicitly supply a method/path and a response decoder. The client supports query values, JSON or FormData bodies, timeout overrides and caller cancellation. Multipart boundaries are left to the browser. It rejects cross-origin paths, distinguishes HTTP/network/timeout/response errors and does not retry automatically. No token storage, refresh flow or cross-origin cookie policy is assumed.
 
 `features/dashboard/types.ts` defines the **provisional frontend contract**:
 
@@ -78,19 +83,30 @@ No HTTP requests are made. `VITE_API_BASE_URL` remains unused until a real contr
 - Results include the matching workspace and filter, role (`ceo`), currency, period, source/validation metadata, vertical options, rows, totals, observations and reporting coverage.
 - Monetary amounts are major currency units; percentage values use percentage points (`6.9` means `6.9%`); unavailable values are `null`.
 
-`DashboardPage` accepts a service and workspace scope; its defaults use `mockDashboardService`. The hook handles loading, retry, cancellation and stale-response protection, and checks response scope/filter before display. The mock rejects unknown companies/workspaces and returns independent result objects. These checks are not backend authorization.
+`DashboardPage` accepts a service and workspace scope; its defaults use the unchanged `mockDashboardService`. The hook retains loading, cancellation and stale-response protection, and now returns a typed `ServiceError` with safe text, status/category and manual-retry eligibility. Access/configuration failures do not offer a misleading retry; aborted obsolete requests do not replace the current result. Scope/filter checks remain correlation checks, not backend authorization.
 
-Once Sarvesh and Nihar agree the contract, inject a live implementation of the same service and provide the authenticated workspace context to the shell and page. That adapter should use one shared HTTP client, map actual response fields, and obtain authoritative totals/insights from the backend. Demo calculations in `model.ts` are a reference for the mock, not a requirement to duplicate analytics in production. Authentication, onboarding and other role dashboards can be added separately without replacing this page's presentation components.
+`createApiDashboardService` requires a client plus explicit `buildRequest` and `mapResponse` callbacks. There are no default URLs, parameter names or assumed backend envelopes. The mapped response is validated against the existing frontend model before display, including workspace/company/filter correlation. The adapter preserves authoritative totals/observations; it never invokes demo calculations. `model.ts` remains the mock's analytical reference and the UI's sorting helper.
+
+Once contracts are agreed, supply those bindings and inject the resulting service and permitted workspace scope into the existing page. No presentation rewrite or mock replacement is necessary. Provide authenticated workspace context to the shell at the same time as live membership integration.
+
+### Future Excel ingestion
+
+`features/ingestion/types.ts` provides a proposed `WorkbookIngestionService.inspect` interface with file/scope/report input and normalized sheet-inspection metadata informed by the local Python library. This is not an existing HTTP contract. No upload page, backend adapter, fake success state, job lifecycle or field names are supplied. Future adapters can use the shared client's FormData support once the backend transport is confirmed.
+
+Pending decisions are tracked separately:
+
+- [Backend API dependencies — Sarvesh](docs/backend-api-dependencies.md): endpoints, scoping/session transport, ingestion lifecycle and wire formats.
+- [Analytics dependencies — Nihar](docs/analytics-dependencies.md): KPI definitions, calculations, precision/coverage and analytical outputs.
 
 ## Verification
 
-`npm run test:dashboard` uses Node's built-in test runner and TypeScript support. It covers the Streamlit reference totals, weighted margin, vertical filtering, missing/zero values, paise/negative adjustments, sorting, scope rejection, cancellation and fixture isolation. Build and lint remain the existing project commands.
+`npm test` runs all frontend tests using Node's built-in runner and TypeScript support. API tests use injected fetch fixtures and a reserved `.invalid` domain; no actual endpoints or servers are contacted. They cover request configuration, JSON/multipart handling, response validation, cancellation, timeouts, error recovery and analytical-value preservation. `npm run test:dashboard` remains available for the original dashboard regression suite. Build and lint remain the existing project commands.
 
 ## Remaining dependencies and scope
 
 - **Atharv:** review the dashboard hierarchy, shared UI and workspace identity.
-- **Sarvesh:** confirm ingestion/dashboard transport, workspace membership, source validation, errors and authentication contracts.
-- **Nihar:** approve metric definitions, reporting-period/currency rules, reconciliation coverage and analytical outputs.
+- **Sarvesh:** see the separate [backend dependency document](docs/backend-api-dependencies.md).
+- **Nihar:** see the separate [analytics dependency document](docs/analytics-dependencies.md).
 - **Tejas:** automation/event contracts when those features are scheduled.
 
 Authentication, registration, onboarding, billing, permissions, company switching, other role dashboards and all unrelated business modules are unchanged. The Python Streamlit prototype and backend scaffolds are untouched. Frontend scope identifiers prepare integration; they do not implement multi-tenancy or role enforcement.
