@@ -17,6 +17,7 @@ This module does not calculate financial metrics or merge reports.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import re
@@ -33,7 +34,7 @@ import pandas as pd
 # CONFIGURATION
 # ---------------------------------------------------------
 
-SUPPORTED_EXTENSIONS = {".xlsx", ".xlsm"}
+SUPPORTED_EXTENSIONS = {".xlsx", ".xlsm", ".csv"}
 DEFAULT_MAX_FILE_MB = 30
 
 HEADER_KEYWORDS = {
@@ -354,6 +355,25 @@ def ingest_workbook(
     return ingest_bytes(filename, file_bytes, report_type, reporting_period, max_file_mb)
 
 
+def read_csv_sheet(file_bytes: bytes, sheet_name: str) -> dict[str, pd.DataFrame]:
+    """One CSV = one sheet, read raw (no header assumed) so header detection works as for Excel."""
+    text = None
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):      # latin-1 never fails, so text is always set
+        try:
+            text = file_bytes.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    try:
+        dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    rows = list(csv.reader(io.StringIO(text), dialect))
+    width = max((len(r) for r in rows), default=0)
+    rows = [[(c.strip() or None) for c in r] + [None] * (width - len(r)) for r in rows]
+    return {sheet_name: pd.DataFrame(rows, dtype=object)}
+
+
 def ingest_bytes(
     filename: str,
     file_bytes: bytes,
@@ -366,20 +386,24 @@ def ingest_bytes(
     file_hash = calculate_file_hash(file_bytes)
 
     try:
-        with pd.ExcelFile(io.BytesIO(file_bytes), engine="openpyxl") as excel_file:
-            sheet_names = excel_file.sheet_names
+        if Path(filename).suffix.lower() == ".csv":
+            sheets = read_csv_sheet(file_bytes, Path(filename).stem)
+            sheet_names = list(sheets)
+        else:
+            with pd.ExcelFile(io.BytesIO(file_bytes), engine="openpyxl") as excel_file:
+                sheet_names = excel_file.sheet_names
 
-            if not sheet_names:
-                raise ValueError("Workbook contains no worksheets.")
+                if not sheet_names:
+                    raise ValueError("Workbook contains no worksheets.")
 
-            sheets = {
-                name: pd.read_excel(excel_file, sheet_name=name, header=None, dtype=object)
-                for name in sheet_names
-            }
+                sheets = {
+                    name: pd.read_excel(excel_file, sheet_name=name, header=None, dtype=object)
+                    for name in sheet_names
+                }
     except Exception as exc:
         raise ValueError(
             f"Unable to read '{filename}'. "
-            f"Check whether the workbook is valid and not corrupted. "
+            f"Check whether the file is valid and not corrupted. "
             f"Technical detail: {exc}"
         ) from exc
 

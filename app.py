@@ -258,7 +258,7 @@ with st.sidebar:
     st.markdown("**DATA WORKSPACE**")
     uploaded_files = st.file_uploader(
         "Upload Excel workbooks",
-        type=["xlsx", "xlsm"],
+        type=["xlsx", "xlsm", "csv"],
         accept_multiple_files=True,
         help="Upload one or more workbooks. Data is rebuilt from the files currently uploaded; "
              "removing a file removes its rows. Nothing is stored.",
