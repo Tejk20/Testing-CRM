@@ -227,5 +227,5 @@ streamlit run app.py
 - **Date:** `2026-11-06`
 - **Scope:** Added support for .csv files.
 
-1. Summary
+### 1. Summary
 Files `ingestion.py` and `app.py` were slightly tweaked to now support uploading and processing .csv files in the same way excel files are processed. The rest of the pipeline remains the same.
