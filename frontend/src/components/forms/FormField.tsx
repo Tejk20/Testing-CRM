@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 
 type FieldProps = { id: string; label: string; hint?: string; error?: string }
@@ -53,6 +53,16 @@ export function SelectField({ id, label, hint, error, children, ...select }: Sel
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-ink-soft">{label}</label>
       <select {...select} id={id} aria-invalid={!!error} aria-describedby={descriptionIds({ id, label, hint, error })} className={inputClass(error)}>{children}</select>
+      <FieldText id={id} label={label} hint={hint} error={error} />
+    </div>
+  )
+}
+
+export function TextAreaField({ id, label, hint, error, ...input }: FieldProps & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'>) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-ink-soft">{label}</label>
+      <textarea {...input} id={id} rows={3} aria-invalid={!!error} aria-describedby={descriptionIds({ id, label, hint, error })} className={inputClass(error)} />
       <FieldText id={id} label={label} hint={hint} error={error} />
     </div>
   )

@@ -16,10 +16,35 @@ import { WorkspaceSelectionPage } from '@/features/onboarding/WorkspaceSelection
 import { AppShell } from '@/layouts/AppShell.tsx'
 import { AuthLayout } from '@/layouts/AuthLayout.tsx'
 import { NotFoundPage } from '@/pages/NotFoundPage.tsx'
+import { LiveLoginPage } from '@/features/auth/live/LiveLoginPage.tsx'
+import { LiveRegisterPage } from '@/features/auth/live/LiveRegisterPage.tsx'
+import { LiveWorkspacePage } from '@/features/auth/live/LiveWorkspacePage.tsx'
+import { RequireLiveSession } from '@/features/auth/live/SessionProvider.tsx'
+import { RecordsPage } from '@/features/records/RecordsPage.tsx'
 
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="connect" element={<AuthLayout live />}>
+        <Route index element={<Navigate to="/connect/login" replace />} />
+        <Route path="login" element={<LiveLoginPage />} />
+        <Route path="register" element={<LiveRegisterPage />} />
+      </Route>
+      <Route element={<RequireLiveSession />}>
+        <Route path="live" element={<AppShell />}>
+          <Route index element={<Navigate to="/live/dashboard" replace />} />
+          <Route path="dashboard" element={<LiveWorkspacePage />} />
+          <Route path="crm" element={<RecordsPage key="customers" kind="customers" />} />
+          <Route path="sales" element={<RecordsPage key="leads" kind="leads" />} />
+          <Route path="finance" element={<FinancePage />} />
+          <Route path="operations" element={<OperationsPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="automation" element={<AutomationPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Route>
       <Route element={<AuthLayout />}>
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />

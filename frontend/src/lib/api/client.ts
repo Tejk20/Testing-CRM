@@ -26,6 +26,7 @@ type ApiClientConfig = {
   baseUrl: string
   timeoutMs?: number
   fetchImpl?: typeof fetch
+  decodeError?: (payload: unknown, status: number) => ApiError
 }
 
 function requestUrl(baseUrl: string, request: ApiRequest): URL {
@@ -104,7 +105,18 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
           signal: controller.signal,
         })
         controller.signal.throwIfAborted()
-        if (!response.ok) throw new ApiError('http', 'The API request failed.', { status: response.status })
+        if (!response.ok) {
+          let failure = new ApiError('http', 'The API request failed.', { status: response.status })
+          if (config.decodeError) {
+            try {
+              failure = config.decodeError(await response.json(), response.status)
+            } catch {
+              // Non-JSON/unrecognized errors keep the safe generic HTTP classification.
+            }
+          }
+          controller.signal.throwIfAborted()
+          throw failure
+        }
 
         let payload: unknown
         if (response.status !== 204) {

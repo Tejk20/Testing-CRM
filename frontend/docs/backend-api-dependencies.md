@@ -1,6 +1,10 @@
 # Backend API dependencies — Sarvesh
 
-Status: **pending confirmation**. This document records decisions needed from the backend team, not an existing API specification.
+Status: **partially connected**. Local Django code confirms authentication, current identity, customers and leads. See [integration evidence](django-integration.md). The dependencies below remain pending.
+
+## Confirmed and connected
+
+Organization + CEO registration, login/organization selection, rotating JWT refresh, current identity, customer/lead pagination/create/edit and lead status filtering. Success/error envelopes, Bearer transport, membership/RBAC and CRM-license checks come from executable backend code.
 
 ## CEO dashboard
 
@@ -33,17 +37,23 @@ No upload UI, fake upload response, job polling or ingestion HTTP implementation
 
 Login, registration, recovery, organization-draft and demo workspace-selection screens now exist under a separate AuthLayout. Their injectable preview services are local-only. An `authenticated: false` preview receipt is not a proposed session wire format, and a `persisted: false` organization draft is not an organization-creation response.
 
-Confirm the actual authentication methods/endpoints and session response, verification/invitation flow, password rules, reset-token/email behavior, safe error/field-validation format, session restoration/expiry/logout and credential/CSRF requirements. No accepted credentials, tokens, auth guards or browser session storage have been added.
+Separate /connect and /live routes now use the confirmed auth endpoints and protect live views with a verified in-memory session. Recovery/reset-email, invitations/verification, server logout/revocation and an agreed persistent-session strategy remain missing. Local sign-out discards tokens without revoking issued JWTs.
 
-Confirm organization-versus-company ownership, creation/joining/invitation contracts, initial company preferences, persistence and authoritative workspace membership/role payloads. UI drafts must not grant administrator roles or become company data contexts. The preview catalog currently contains only SunRaj's existing demo, not an authenticated user's organizations.
+The backend treats Organization as the tenant. Confirm additional-company hierarchy, joining/invitations, settings, organization-list/switching and membership administration. Preview drafts are not persisted; live registration sends only organization_name, full_name, email and password. Currency/time-zone preferences are not supported by registration.
 
 ### Transport conventions
 
-Confirm session/credential transport, CORS requirements, error response formats and status codes, and request-duration expectations. Authentication/refresh behavior is deliberately not implemented. Fetch retains its browser credential default unless an agreed adapter explicitly sets `credentials`.
+Bearer JWTs and the Django error envelope are confirmed. Production origin/CORS settings and duration expectations still need deployment agreement. Local Django settings allow all CORS origins; production defaults list localhost:3000 while Vite uses 5173. Tokens are memory-only; no cross-origin cookies are used.
 
 `VITE_API_BASE_URL` is an HTTP(S) origin only. Any confirmed API/version prefix belongs in the supplied request path. `VITE_API_TIMEOUT_MS` defaults to 15000; request bindings can override this once upload/job timing is agreed. Values are validated only on a real request, so absent configuration does not break the mock dashboard.
 
-The client supports JSON and multipart bodies, cancellation, timeouts, safe error classification and explicit response decoders. It does not assume a backend error envelope or expose arbitrary response bodies to users.
+The client supports JSON/multipart bodies, cancellation, timeouts and explicit response decoders. Confirmed Django error codes and bounded serializer feedback are decoded; arbitrary response diagnostics stay hidden.
+
+## Remaining modules and password policy
+
+Finance, operations, billing/licensing management, notifications, reports and automation have no registered application routes yet. User/assignment options and organization administration also need APIs.
+
+The isolated HTTP check confirms that common/numeric registration passwords return a 400 VALIDATION_ERROR with non_field_errors in the installed DRF version. The live form displays that feedback. Frontend validation does not duplicate Django's password blacklist.
 
 ## Activation handoff
 

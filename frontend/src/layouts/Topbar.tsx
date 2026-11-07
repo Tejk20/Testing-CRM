@@ -1,7 +1,8 @@
 import { Bell, Building2, Menu, User } from 'lucide-react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { moduleRoutes } from '@/config/routes.ts'
 import { demoWorkspace } from '@/config/workspace.ts'
+import { useLiveSession } from '@/features/auth/live/context.ts'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -10,7 +11,8 @@ import { demoWorkspace } from '@/config/workspace.ts'
 /** Returns the module route entry that matches the current pathname, if any. */
 function useCurrentModule() {
   const { pathname } = useLocation()
-  return moduleRoutes.find((r) => pathname.startsWith(r.path)) ?? null
+  const path = pathname.replace(/^\/live(?=\/|$)/, '')
+  return moduleRoutes.find((r) => path.startsWith(r.path)) ?? null
 }
 
 // ---------------------------------------------------------------------------
@@ -20,14 +22,18 @@ function useCurrentModule() {
 type TopbarProps = {
   /** Opens the mobile navigation drawer. */
   onMenuClick: () => void
+  menuOpen?: boolean
 }
 
 // ---------------------------------------------------------------------------
 // Topbar
 // ---------------------------------------------------------------------------
 
-export function Topbar({ onMenuClick }: TopbarProps) {
+export function Topbar({ onMenuClick, menuOpen = false }: TopbarProps) {
   const module = useCurrentModule()
+  const { pathname } = useLocation()
+  const { session, identity } = useLiveSession()
+  const live = pathname.startsWith('/live/')
 
   return (
     <header
@@ -41,7 +47,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
           type="button"
           aria-label="Open navigation menu"
           aria-controls="mobile-sidebar"
-          aria-expanded={false}
+          aria-expanded={menuOpen}
           onClick={onMenuClick}
           className="rounded p-1.5 text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest md:hidden"
         >
@@ -54,26 +60,22 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         )}
       </div>
 
-      {/* ── Right: placeholder controls ─────────────────────────────────── */}
-      {/*
-        These controls are UI placeholders. They are styled to match the final
-        design intent but have no active functionality yet. Each button carries
-        a title and an aria-label that makes the placeholder status explicit.
-      */}
+      {/* Identity and connection controls; notification/profile icons remain demo placeholders. */}
       <div className="flex items-center gap-0.5">
-        {/* Read-only demo identity until workspace membership is connected. */}
+        {/* Never label SunRaj sample data as the signed-in organization's data. */}
         <div
-          title="Demo workspace. Company switching is not connected."
-          aria-label={`${demoWorkspace.companyName}, demo workspace`}
+          title={live ? 'Organization from Django. Switching requires a new sign-in.' : 'Demo workspace. Company switching is not connected.'}
+          aria-label={live ? identity?.organization.name : `${demoWorkspace.companyName}, demo workspace`}
           className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-ink-soft"
         >
           <Building2 size={15} aria-hidden="true" className="shrink-0 text-muted" />
-          <span>{demoWorkspace.companyName}</span>
-          <span className="rounded border border-line px-1.5 py-0.5 text-[10px] text-muted">Demo</span>
+          <span className="max-w-40 truncate">{live ? identity?.organization.name : demoWorkspace.companyName}</span>
+          <span className="rounded border border-line px-1.5 py-0.5 text-[10px] text-muted">{live ? identity?.role : 'Demo'}</span>
         </div>
+        {live ? <><Link to="/dashboard" className="rounded px-2 py-1.5 text-xs font-medium underline underline-offset-4">Demo</Link><button type="button" onClick={() => session.signOut()} title="Clear this browser session. Server tokens are not revoked." className="rounded px-2 py-1.5 text-xs font-medium underline underline-offset-4">Sign out locally</button></> : <Link to={identity ? '/live/dashboard' : '/connect/login'} className="rounded px-2 py-1.5 text-xs font-medium underline underline-offset-4">{identity ? 'Organization' : 'Connect'}</Link>}
 
         {/* Notifications placeholder */}
-        <button
+        {!live && <button
           type="button"
           title="Notifications — not yet functional"
           aria-label="Notifications (placeholder)"
@@ -85,10 +87,10 @@ export function Topbar({ onMenuClick }: TopbarProps) {
             className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent"
             aria-hidden="true"
           />
-        </button>
+        </button>}
 
         {/* User profile placeholder */}
-        <button
+        {!live && <button
           type="button"
           title="User profile — not yet functional"
           aria-label="User profile (placeholder)"
@@ -96,7 +98,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         >
           <User size={14} aria-hidden="true" />
           <span className="sr-only">User menu</span>
-        </button>
+        </button>}
       </div>
     </header>
   )

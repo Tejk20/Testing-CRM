@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "node --test",
     "test:dashboard": "node --test tests/dashboard.test.mjs",
+    "test:django": "node scripts/verify-django.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

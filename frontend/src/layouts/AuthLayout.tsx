@@ -12,7 +12,7 @@ const steps = [
   { path: '/workspaces', label: 'Workspace selection', description: 'Explore the demo or review your draft.' },
 ]
 
-export function AuthLayout() {
+export function AuthLayout({ live = false }: { live?: boolean }) {
   const { pathname } = useLocation()
   const [draft, setDraft] = useState<OrganizationDraft | null>(null)
   const activeStep = pathname === '/onboarding' ? 1 : pathname === '/workspaces' ? 2 : 0
@@ -22,7 +22,7 @@ export function AuthLayout() {
       <SkipLink />
       <header className="border-b border-line bg-paper">
         <div className="mx-auto flex min-h-[var(--topbar-h)] max-w-6xl items-center justify-between gap-4 px-5 py-3 sm:px-8">
-          <Link to="/login" className="flex min-w-0 items-center gap-3 rounded-sm" aria-label={`${env.appName} by Snatcho Labs`}>
+          <Link to={live ? '/connect/login' : '/login'} className="flex min-w-0 items-center gap-3 rounded-sm" aria-label={`${env.appName} by Snatcho Labs`}>
             <span aria-hidden="true" className="h-7 w-1 shrink-0 rounded-sm bg-accent" />
             <span><span className="block text-sm font-semibold tracking-tight">{env.appName}</span><span className="block text-xs text-muted">Snatcho Labs</span></span>
           </Link>
@@ -32,10 +32,10 @@ export function AuthLayout() {
 
       <main id="main" tabIndex={-1} className="mx-auto grid max-w-6xl items-start gap-8 px-5 py-8 outline-none sm:px-8 sm:py-12 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-16">
         <aside className="hidden pt-2 lg:block" aria-label="Setup preview guide">
-          <Badge tone="attention">Demo experience</Badge>
+          <Badge tone="attention">{live ? 'Django connection' : 'Demo experience'}</Badge>
           <h2 className="mt-5 text-2xl font-semibold leading-8 tracking-tight">Start with the right workspace.</h2>
-          <p className="mt-3 text-sm leading-6 text-muted">Preview how your organization and companies will fit into Analytical CRM.</p>
-          <nav aria-label="Account and workspace setup" className="mt-8">
+          <p className="mt-3 text-sm leading-6 text-muted">{live ? 'Sign in to an existing organization or register a new one.' : 'Preview how your organization and companies will fit into Analytical CRM.'}</p>
+          {!live && <nav aria-label="Account and workspace setup" className="mt-8">
             <ol className="space-y-5">
               {steps.map((step, index) => (
                 <li key={step.path}>
@@ -46,18 +46,19 @@ export function AuthLayout() {
                 </li>
               ))}
             </ol>
-          </nav>
+          </nav>}
         </aside>
 
         <div className="min-w-0 space-y-5">
           <div className="flex items-start gap-2.5 rounded-lg border border-gold/40 bg-gold/10 px-4 py-3 text-xs leading-5 text-ink-soft">
             <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-            <p><strong className="font-semibold text-ink">UI preview only.</strong> Use sample details. No account, authenticated session or email is created.</p>
+            <p>{live ? <><strong className="font-semibold text-ink">Live API mode.</strong> Requests use {env.apiBaseUrl || 'an unconfigured API origin'}. {env.apiBaseUrl ? 'Registration creates real backend records.' : 'Set VITE_API_BASE_URL to your Django origin and restart Vite.'}</> : <><strong className="font-semibold text-ink">UI preview only.</strong> Use sample details. No account, authenticated session or email is created.</>}</p>
           </div>
           <div className="rounded-lg border border-line bg-paper p-5 sm:p-8">
             <Outlet context={{ draft, setDraft }} />
           </div>
-          <p className="text-xs leading-5 text-muted">The SunRaj demo remains available without sign-in. These screens do not grant workspace permissions.</p>
+          <p className="text-xs leading-5 text-muted">{live ? 'Tokens stay in memory and are cleared on reload or local sign-out. Backend permissions and licensing apply.' : 'The SunRaj demo remains available without sign-in. These screens do not grant workspace permissions.'}</p>
+          <Link to={live ? '/login' : '/connect/login'} className="inline-block text-xs font-medium underline underline-offset-4">{live ? 'Use account UI preview instead' : 'Connect to Django instead'}</Link>
         </div>
       </main>
     </div>

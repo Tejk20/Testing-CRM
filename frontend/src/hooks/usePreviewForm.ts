@@ -7,10 +7,11 @@ type PreviewFormOptions<Values, Result> = {
   validate: (values: Values) => FieldErrors<Values>
   submit: (values: Values, options: ServiceRequestOptions) => Promise<Result>
   onSuccess?: (result: Result) => void
+  getErrorMessage?: (cause: unknown) => string
 }
 
 /** Local form state only: no credential persistence, session state or network assumptions. */
-export function usePreviewForm<Values extends object, Result>({ initialValues, validate, submit, onSuccess }: PreviewFormOptions<Values, Result>) {
+export function usePreviewForm<Values extends object, Result>({ initialValues, validate, submit, onSuccess, getErrorMessage = previewErrorMessage }: PreviewFormOptions<Values, Result>) {
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState<FieldErrors<Values>>({})
   const [pending, setPending] = useState(false)
@@ -63,7 +64,7 @@ export function usePreviewForm<Values extends object, Result>({ initialValues, v
       setResult(receipt)
       onSuccess?.(receipt)
     } catch (cause) {
-      if (!controller.signal.aborted) setSubmitError(previewErrorMessage(cause))
+      if (!controller.signal.aborted) setSubmitError(getErrorMessage(cause))
     } finally {
       if (request.current === controller) {
         request.current = null

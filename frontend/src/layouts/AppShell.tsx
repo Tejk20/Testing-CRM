@@ -47,7 +47,7 @@ export function AppShell() {
         `flex-1` fills the remaining width beside the sidebar.
       */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Topbar onMenuClick={() => setSidebarOpen(true)} />
+        <Topbar onMenuClick={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
 
         <main
           id="main"

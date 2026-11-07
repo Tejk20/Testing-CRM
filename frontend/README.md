@@ -1,6 +1,6 @@
 # Analytical CRM frontend
 
-Web client for **Analytical CRM**, developed by **Snatcho Labs**. The responsive application shell includes a CEO dashboard for the **SunRaj Travels demo workspace**. Separate account/onboarding screens provide a clearly labelled UI preview; they do not authenticate users. Other module pages remain placeholders.
+Web client for **Analytical CRM**, developed by **Snatcho Labs**. The existing **SunRaj Travels demo** and account/onboarding previews are preserved. Separate live routes connect to the locally supplied Django authentication, customer and lead APIs. Live organization data never uses the SunRaj sample dashboard.
 
 The Streamlit prototype at the repository root is separate and is not used by this app.
 
@@ -53,7 +53,31 @@ src/
 
 `src/config/routes.ts` supplies module navigation metadata; `src/app/router.tsx` registers the routes. Existing placeholder pages retain their `PageFrame` and stage notice. The dashboard opts into the full-width frame without that notice.
 
-The existing desktop sidebar, mobile drawer and topbar are retained. `src/config/workspace.ts` supplies the read-only SunRaj demo identity and workspace/company identifiers. It is not an authentication or membership system. Notifications and the account menu remain placeholders; real company and role switching are not implemented.
+The desktop sidebar, mobile drawer and topbar are retained. `src/config/workspace.ts` supplies only the SunRaj demo identity. In live routes the topbar uses Django's `auth/me/` identity; navigation stays under `/live/`. Company/role switching, notifications and account administration remain unavailable.
+
+## Connected Django features
+
+Set `VITE_API_BASE_URL` to the Django **origin** (for example `http://127.0.0.1:8000`) and restart Vite. This does not replace demo data or sign anyone in. Start Django separately using the backend README. Production CORS must allow the actual frontend origin; Django's local settings currently allow all origins.
+
+| Route | Connected behavior |
+| --- | --- |
+| `/connect/login` | Email/password login; organization selection when requested by Django |
+| `/connect/register` | Organization + CEO registration; backend creates its trial license |
+| `/live/dashboard` | Verified user/organization/role; notice that live analytics are unavailable |
+| `/live/crm` | Paginated customer list, create and edit |
+| `/live/sales` | Paginated lead list, status filter, create and edit |
+
+Services use the actual `/api/v1/auth/login/`, `register-organization/`, `refresh/`, `me/`, `/api/v1/customers/` and `/api/v1/leads/` routes. Customer/lead edits use PATCH detail routes. Envelopes, pagination and snake_case fields come from Django's views/serializers. Decimal lead values remain strings; no currency is inferred.
+
+Access and rotating refresh tokens stay **in memory**, never localStorage/sessionStorage. Identity is established only after `/me/` succeeds. Concurrent expired GET requests share one refresh and retry once. Mutations are never replayed; a 401 requires another sign-in. Local sign-out cancels requests and discards tokens without revoking server JWTs; no logout endpoint exists. Reload requires another sign-in.
+
+Multiple-organization login returns choices without creating a session. Selecting one requires re-entering credentials and another login with `organization_id`. There is no organization-list/switch endpoint. The backend models Organization as the tenant; no company/workspace IDs are invented.
+
+Create/edit controls follow `/me/` permissions. Django remains authoritative for membership, RBAC and CRM licensing. Errors do not fall back to mock records. Delete/detail screens, customer linking, assignment selectors and broader sales workflows are pending.
+
+Registration creates real records. If registration succeeds but `/me/` fails, the UI directs the user to sign in rather than register again. If a request is interrupted, check sign-in before retrying registration. Recovery, invitations and additional-company onboarding have no current API.
+
+See [Django integration evidence and verification](docs/django-integration.md).
 
 ## Authentication and organization UI preview
 
@@ -75,7 +99,7 @@ Use sample details. Passwords are only held in local form state while editing an
 
 Organization names and initial company preferences become an in-memory draft scoped to AuthLayout. Reloading or leaving the preview flow clears the draft. Drafts have no server IDs, memberships or licenses. Selecting a draft links to its review form; only the existing SunRaj demo can open the existing dashboard. Workspace selection does not imply authentication or access grants.
 
-Before live authentication is enabled, Sarvesh must confirm sign-in/registration/recovery/session contracts, verification/invitation behavior, password policy, organization/company creation and authoritative workspace memberships. See [backend dependencies](docs/backend-api-dependencies.md). No session persistence or role assignment should be inferred from these preview interfaces.
+These preview interfaces remain separate from the live services above. Recovery, invitations, company creation and persistent-session behavior still need backend support. See [backend dependencies](docs/backend-api-dependencies.md).
 
 ## CEO dashboard
 
@@ -93,11 +117,11 @@ The five sample rows reproduce `app.py:548–555`, including Ticketing, Holidays
 
 ## API
 
-The application still defaults to mock data and makes no dashboard HTTP requests. A configured API origin does **not** automatically activate live mode. No endpoints or session behavior are invented. Do not put secrets in any `VITE_` variable.
+The CEO dashboard still defaults to mock data and makes no dashboard HTTP requests. A configured API origin does **not** automatically activate live mode; live authentication uses the separate `/connect/` flow. Do not put secrets in any `VITE_` variable.
 
 `src/lib/api/client.ts` is a dependency-free fetch client. `src/config/api.ts` creates the shared client from `VITE_API_BASE_URL` and `VITE_API_TIMEOUT_MS` (default 15000). Construction makes no requests; missing/invalid live configuration is reported only when a real request is attempted. The base URL must be an HTTP(S) origin; confirmed path/version prefixes are supplied by the feature adapter.
 
-Requests explicitly supply a method/path and a response decoder. The client supports query values, JSON or FormData bodies, timeout overrides and caller cancellation. Multipart boundaries are left to the browser. It rejects cross-origin paths, distinguishes HTTP/network/timeout/response errors and does not retry automatically. No token storage, refresh flow or cross-origin cookie policy is assumed.
+Requests explicitly supply a method/path and response decoder. The client supports query values, JSON/FormData bodies, timeout overrides and cancellation. Multipart boundaries are left to the browser. It rejects cross-origin paths and distinguishes HTTP/network/timeout/response errors. An optional error decoder handles Django's confirmed envelope without exposing arbitrary diagnostics. The transport never retries; only the live session wrapper performs the GET refresh behavior described above.
 
 `features/dashboard/types.ts` defines the **provisional frontend contract**:
 
@@ -131,4 +155,4 @@ Pending decisions are tracked separately:
 - **Nihar:** see the separate [analytics dependency document](docs/analytics-dependencies.md).
 - **Tejas:** automation/event contracts when those features are scheduled.
 
-Authentication/onboarding **UI previews** are implemented. Backend authentication, billing, permissions, real company switching, other role dashboards and unrelated business modules remain unimplemented or unchanged. The Python Streamlit prototype and backend scaffolds are untouched. Frontend scope identifiers and drafts do not implement multi-tenancy or role enforcement.
+Live authentication and customer/lead list/create/edit now connect to Django. Existing authentication/onboarding **UI previews** remain available. Billing, permission administration, company switching, other role dashboards and unrelated modules are pending. Python/Streamlit/backend files are untouched. Backend tenant isolation and permissions remain authoritative.

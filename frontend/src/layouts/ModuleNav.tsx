@@ -9,7 +9,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react'
-import { NavLink } from 'react-router'
+import { NavLink, useLocation } from 'react-router'
 import { moduleRoutes, type ModulePath } from '@/config/routes.ts'
 
 // Map each module path to its icon. Using typeof LayoutDashboard as the
@@ -34,6 +34,8 @@ type ModuleNavProps = {
 }
 
 export function ModuleNav({ collapsed = false, onNavigate }: ModuleNavProps) {
+  const { pathname } = useLocation()
+  const prefix = pathname === '/live' || pathname.startsWith('/live/') ? '/live' : ''
   return (
     <nav aria-label="Primary navigation">
       <ul className="space-y-0.5 px-2">
@@ -42,7 +44,7 @@ export function ModuleNav({ collapsed = false, onNavigate }: ModuleNavProps) {
           return (
             <li key={route.path} className="group relative">
               <NavLink
-                to={route.path}
+                to={prefix + route.path}
                 // When collapsed the visible label is hidden; aria-label
                 // preserves the accessible name for keyboard and AT users.
                 aria-label={collapsed ? route.label : undefined}

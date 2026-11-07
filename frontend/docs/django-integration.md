@@ -1,0 +1,59 @@
+# Django integration
+
+## Source of truth
+
+Inspected backend/config/{urls.py,api_v1.py,settings/base.py,settings/local.py}; accounts URLs/views/serializers/authentication/tokens; core renderer/exception handler/pagination/viewsets/tenancy; RBAC policy; license permission; customer/lead models/serializers/viewsets; tests/test_core_flows.py. Other module URL files are empty, except integration includes whose own URL modules are empty. Backend docs/API_CONTRACTS.md and INTEGRATION_PLAN.md are planning placeholders.
+
+## Confirmed HTTP contracts
+
+| Method/path | Input | Success data inside {success:true,data:...} |
+| --- | --- | --- |
+| POST /api/v1/auth/register-organization/ | organization_name, full_name, email, password | organization {id,name}, tokens {access,refresh}; 201 |
+| POST /api/v1/auth/login/ | email, password, optional organization_id | requires_org_selection:true + organizations, or false + tokens |
+| POST /api/v1/auth/refresh/ | refresh | access and rotated refresh |
+| GET /api/v1/auth/me/ | Authorization: Bearer access | user {id,email,full_name}, organization {id,name}, role, permissions |
+| GET /api/v1/customers/ | page, page_size | count, next, previous, results |
+| POST /api/v1/customers/ | customer serializer fields | created customer; 201 |
+| PATCH /api/v1/customers/{id}/ | changed customer fields | updated customer |
+| GET /api/v1/leads/ | page, page_size, optional status | paginated leads |
+| POST /api/v1/leads/ | lead serializer fields | created lead; 201 |
+| PATCH /api/v1/leads/{id}/ | changed lead fields | updated lead |
+
+Customer: id, name, email, phone, company_name, gst_number, address, notes, created_at, updated_at.
+
+Lead: id, name, email, phone, source, status, estimated_value (decimal string), assigned_to/customer (nullable UUIDs), created_at, updated_at. Status values: new, contacted, qualified, won, lost. The UI omits relation editing and preserves existing relations on PATCH.
+
+DRF also provides retrieve, PUT and DELETE for these viewsets; they are not connected in the UI. No dashboard, ingestion, recovery, organization-list or logout routes exist.
+
+Errors: {success:false,error:{code,message,details,request_id}}. Known codes and bounded known serializer-field feedback are displayed; arbitrary diagnostics remain generic.
+
+TenantJWTAuthentication re-checks membership/organization status on every request. Identity/permissions come from /me, not decoded JWT role claims. TenantModelViewSet enforces IsAuthenticated, HasActiveLicense and HasRBACPermission. Tenant filtering uses the JWT organization context rather than browser-submitted organization IDs.
+
+## Demo/live separation
+
+- Existing /dashboard and module routes retain demo/placeholder behavior.
+- /login, /register, /forgot-password, /onboarding and /workspaces remain UI previews.
+- /connect/login and /connect/register send real requests when submitted.
+- /live/* requires a verified in-memory session; navigation stays within that prefix.
+- /live/dashboard shows verified identity and the analytics dependency, never SunRaj figures for the live tenant.
+- API failures never fall back to mock records. Configuring an origin alone never enables live mode.
+
+## Verification
+
+Run npm run build, npm run lint and npm test.
+
+Optional real HTTP check: npm run test:django. It requires Python with backend requirements, or the isolated packages in ignored frontend/node_modules/.cache/django-contract-env. CRM_PYTHON can select another interpreter. No production npm dependencies were added.
+
+The check imports untouched backend modules, overrides the child process database to SQLite :memory:, applies existing migrations in memory, starts an ephemeral WSGI server and exercises actual frontend adapters. It checks registration/login/me, refresh rotation/old-token rejection, customer/lead list/create/edit, status filtering, tenant isolation and common-password validation errors. The server/database are discarded afterwards; no backend files or existing database are written. --serve keeps this isolated server alive for manual browser checks.
+
+The 11 supplied core Django tests were also run against an in-memory database with bytecode writes disabled. These checks do not certify production deployment, persistent sessions, live analytics or missing APIs.
+
+Browser checks against the isolated backend covered registration, customer creation/editing, lead creation/status filtering, invalid and successful login, reload protection, local sign-out and SunRaj/live separation. The new list screen was checked at mobile and desktop widths. A clean production preview also passed account-page navigation/reload and demo startup without browser console warnings or errors.
+
+## Session boundaries
+
+Tokens stay in memory. Reload requires sign-in. Local sign-out does not revoke issued server JWTs. GET 401 responses may refresh once; mutation requests are never replayed. Failed/uncertain refresh clears the session because rotated refresh tokens cannot safely be retried.
+
+Successful registration followed by a failed /me is reported separately so users are not directed to create the organization again. Passwords/tokens never enter storage, URLs, identity snapshots or logs.
+
+See backend-api-dependencies.md for missing contracts and analytics-dependencies.md for Nihar's pending definitions.
