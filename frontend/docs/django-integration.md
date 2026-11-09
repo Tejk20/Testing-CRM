@@ -38,6 +38,8 @@ TenantJWTAuthentication re-checks membership/organization status on every reques
 - /live/dashboard shows verified identity and the analytics dependency, never SunRaj figures for the live tenant.
 - API failures never fall back to mock records. Configuring an origin alone never enables live mode.
 
+Sprint 2 Phase 2 keeps live customer/lead counts and CRUD separate from an organization-scoped localStorage workflow at /live/sales. Demo bookings, Cash/UPI/Online payment receipts and Accounts submissions persist across refresh and re-login. /live/finance shows the same read-only pending queue for users with payment read access. Lead CRUD stays at /live/sales/leads. No booking/payment endpoints are called. See sprint-2-sales.md for the source labels, client-side permissions and pending backend contracts.
+
 ## Verification
 
 Run npm run build, npm run lint and npm test.

@@ -51,6 +51,8 @@ The client supports JSON/multipart bodies, cancellation, timeouts and explicit r
 
 ## Remaining modules and password policy
 
+Sprint 2's booking creation, payment recording and Accounts submission now work as a browser-only localStorage demo. Production still needs confirmed booking/customer relationships, currency and monetary representation, payment receipts/references, idempotency, partial-payment rules, submission/verification/rejection states, actor/audit data, server authorization and durable cross-device queue APIs. Current client permissions map Sales demo writes to existing deal permissions; they are not a proposed production payment permission policy. No payment-provider integration exists.
+
 Finance, operations, billing/licensing management, notifications, reports and automation have no registered application routes yet. User/assignment options and organization administration also need APIs.
 
 The isolated HTTP check confirms that common/numeric registration passwords return a 400 VALIDATION_ERROR with non_field_errors in the installed DRF version. The live form displays that feedback. Frontend validation does not duplicate Django's password blacklist.

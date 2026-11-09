@@ -23,6 +23,9 @@ import { LiveWorkspacePage } from '@/features/auth/live/LiveWorkspacePage.tsx'
 import { RequireLiveSession } from '@/features/auth/live/SessionProvider.tsx'
 import { RequireModuleAccess } from '@/features/auth/live/RequireModuleAccess.tsx'
 import { RecordsPage } from '@/features/records/RecordsPage.tsx'
+import { SalesLeadsPage, SalesWorkspacePage } from '@/features/sales/workspace/SalesWorkspacePage.tsx'
+import { DemoWorkflowProvider } from '@/features/sales/workflow/DemoWorkflowProvider.tsx'
+import { AccountsQueuePage } from '@/features/finance/AccountsQueuePage.tsx'
 
 export function AppRoutes() {
   return (
@@ -39,7 +42,7 @@ export function AppRoutes() {
 
       {/* Protected live application */}
       <Route element={<RequireLiveSession />}>
-        <Route path="live" element={<AppShell />}>
+        <Route path="live" element={<DemoWorkflowProvider><AppShell /></DemoWorkflowProvider>}>
           <Route
             index
             element={<Navigate to="/live/dashboard" replace />}
@@ -66,10 +69,15 @@ export function AppRoutes() {
             path="sales"
             element={
               <RequireModuleAccess module="/sales">
-                <RecordsPage
-                  key="leads"
-                  kind="leads"
-                />
+                <SalesWorkspacePage />
+              </RequireModuleAccess>
+            }
+          />
+          <Route
+            path="sales/leads"
+            element={
+              <RequireModuleAccess module="/sales">
+                <SalesLeadsPage />
               </RequireModuleAccess>
             }
           />
@@ -78,7 +86,7 @@ export function AppRoutes() {
             path="finance"
             element={
               <RequireModuleAccess module="/finance">
-                <FinancePage />
+                <AccountsQueuePage />
               </RequireModuleAccess>
             }
           />

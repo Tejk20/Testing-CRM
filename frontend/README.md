@@ -65,7 +65,9 @@ Set `VITE_API_BASE_URL` to the Django **origin** (for example `http://127.0.0.1:
 | `/connect/register` | Organization + CEO registration; backend creates its trial license |
 | `/live/dashboard` | Verified user/organization/role; notice that live analytics are unavailable |
 | `/live/crm` | Paginated customer list, create and edit |
-| `/live/sales` | Paginated lead list, status filter, create and edit |
+| `/live/sales` | Live CRM counts/links plus organization-scoped local demo bookings, payments and Accounts submission |
+| `/live/sales/leads` | Existing paginated lead list, status filter, create and edit |
+| `/live/finance` | Permission-guarded, read-only pending Accounts queue for the local demo |
 
 Services use the actual `/api/v1/auth/login/`, `register-organization/`, `refresh/`, `me/`, `/api/v1/customers/` and `/api/v1/leads/` routes. Customer/lead edits use PATCH detail routes. Envelopes, pagination and snake_case fields come from Django's views/serializers. Decimal lead values remain strings; no currency is inferred.
 
@@ -78,6 +80,8 @@ Create/edit controls follow `/me/` permissions. Django remains authoritative for
 Registration creates real records. If registration succeeds but `/me/` fails, the UI directs the user to sign in rather than register again. If a request is interrupted, check sign-in before retrying registration. Recovery, invitations and additional-company onboarding have no current API.
 
 See [Django integration evidence and verification](docs/django-integration.md).
+
+Sprint 2 Phase 2 scope, persistence, demo permissions and pending booking/payment contracts: [Sales workspace](docs/sprint-2-sales.md). Booking creation, Cash/UPI/Online receipt recording and Submit to Accounts operate only on shared localStorage state; they make no Django or payment-provider requests. The former static sample list is replaced by an initially empty organization-specific workflow.
 
 ## Authentication and organization UI preview
 
