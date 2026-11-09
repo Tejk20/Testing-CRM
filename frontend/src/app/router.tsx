@@ -1,3 +1,4 @@
+
 import { Navigate, Route, Routes } from 'react-router'
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage.tsx'
 import { AutomationPage } from '@/features/automation/AutomationPage.tsx'
@@ -20,40 +21,141 @@ import { LiveLoginPage } from '@/features/auth/live/LiveLoginPage.tsx'
 import { LiveRegisterPage } from '@/features/auth/live/LiveRegisterPage.tsx'
 import { LiveWorkspacePage } from '@/features/auth/live/LiveWorkspacePage.tsx'
 import { RequireLiveSession } from '@/features/auth/live/SessionProvider.tsx'
+import { RequireModuleAccess } from '@/features/auth/live/RequireModuleAccess.tsx'
 import { RecordsPage } from '@/features/records/RecordsPage.tsx'
 
 export function AppRoutes() {
   return (
     <Routes>
+      {/* Django authentication */}
       <Route path="connect" element={<AuthLayout live />}>
-        <Route index element={<Navigate to="/connect/login" replace />} />
+        <Route
+          index
+          element={<Navigate to="/connect/login" replace />}
+        />
         <Route path="login" element={<LiveLoginPage />} />
         <Route path="register" element={<LiveRegisterPage />} />
       </Route>
+
+      {/* Protected live application */}
       <Route element={<RequireLiveSession />}>
         <Route path="live" element={<AppShell />}>
-          <Route index element={<Navigate to="/live/dashboard" replace />} />
-          <Route path="dashboard" element={<LiveWorkspacePage />} />
-          <Route path="crm" element={<RecordsPage key="customers" kind="customers" />} />
-          <Route path="sales" element={<RecordsPage key="leads" kind="leads" />} />
-          <Route path="finance" element={<FinancePage />} />
-          <Route path="operations" element={<OperationsPage />} />
-          <Route path="analytics" element={<AnalyticsPage />} />
-          <Route path="reports" element={<ReportsPage />} />
-          <Route path="automation" element={<AutomationPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route
+            index
+            element={<Navigate to="/live/dashboard" replace />}
+          />
+
+          <Route
+            path="dashboard"
+            element={<LiveWorkspacePage />}
+          />
+
+          <Route
+            path="crm"
+            element={
+              <RequireModuleAccess module="/crm">
+                <RecordsPage
+                  key="customers"
+                  kind="customers"
+                />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="sales"
+            element={
+              <RequireModuleAccess module="/sales">
+                <RecordsPage
+                  key="leads"
+                  kind="leads"
+                />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="finance"
+            element={
+              <RequireModuleAccess module="/finance">
+                <FinancePage />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="operations"
+            element={
+              <RequireModuleAccess module="/operations">
+                <OperationsPage />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="analytics"
+            element={
+              <RequireModuleAccess module="/analytics">
+                <AnalyticsPage />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="reports"
+            element={
+              <RequireModuleAccess module="/reports">
+                <ReportsPage />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="automation"
+            element={
+              <RequireModuleAccess module="/automation">
+                <AutomationPage />
+              </RequireModuleAccess>
+            }
+          />
+
+          <Route
+            path="settings"
+            element={
+              <RequireModuleAccess module="/settings">
+                <SettingsPage />
+              </RequireModuleAccess>
+            }
+          />
+
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
+
+      {/* Existing demo authentication */}
       <Route element={<AuthLayout />}>
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
-        <Route path="forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="onboarding" element={<OrganizationOnboardingPage />} />
-        <Route path="workspaces" element={<WorkspaceSelectionPage />} />
+        <Route
+          path="forgot-password"
+          element={<ForgotPasswordPage />}
+        />
+        <Route
+          path="onboarding"
+          element={<OrganizationOnboardingPage />}
+        />
+        <Route
+          path="workspaces"
+          element={<WorkspaceSelectionPage />}
+        />
       </Route>
+
+      {/* Existing demo application */}
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route
+          index
+          element={<Navigate to="/dashboard" replace />}
+        />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="crm" element={<CrmPage />} />
         <Route path="sales" element={<SalesPage />} />
