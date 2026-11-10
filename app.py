@@ -1,11 +1,28 @@
 import io
+import os
 import re
+import sqlite3
+from pathlib import Path
 from typing import Optional
 
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from outbound_campaign import (
+    DB_PATH,
+    CampaignConfigurationError,
+    import_customers,
+    trigger_outbound_campaign,
+)
+
+
+def campaign_webhook_url() -> str | None:
+    webhook_url = os.getenv("MAKE_OUTBOUND_WEBHOOK_URL")
+    secrets_path = Path(__file__).resolve().parent / ".streamlit" / "secrets.toml"
+    if secrets_path.is_file():
+        webhook_url = webhook_url or st.secrets.get("MAKE_OUTBOUND_WEBHOOK_URL")
+    return webhook_url
 
 # ============================================================
 # SUNRAJ INTELLIGENCE — Local prototype
@@ -801,6 +818,127 @@ elif page == "Customer & New Business":
             st.dataframe(frame, width="stretch", hide_index=True)
     if not found:
         st.info("No recognised Customer_Categories or New_Clients sheets found.")
+
+    with st.expander("Automated Outbound Marketing Campaigns", expanded=False):
+        st.write(
+            "Send pending customers through the configured Make.com workflow. "
+            "A customer is marked Sent only when Make returns HTTP 200."
+        )
+        with st.expander("Webhook setup", expanded=False):
+            st.markdown(
+                "Set `MAKE_OUTBOUND_WEBHOOK_URL` in Streamlit secrets or as an "
+                "environment variable. Configure the Make scenario to return "
+                "its final response after processing the email."
+            )
+            st.code(
+                'MAKE_OUTBOUND_WEBHOOK_URL = "https://hook.eu1.make.com/your-webhook-id"',
+                language="toml",
+            )
+            st.caption(
+                "For Streamlit secrets, save this in `.streamlit/secrets.toml`. "
+                "The file is git-ignored; never commit or share the webhook URL."
+            )
+
+        uploaded_customers = st.file_uploader(
+            "Import customer spreadsheet (CSV or XLSX)",
+            type=["csv", "xlsx"],
+            key="outbound_customer_upload",
+        )
+        if uploaded_customers and st.button(
+            "Import customers as Pending", key="import_outbound_customers_btn"
+        ):
+            try:
+                if uploaded_customers.name.lower().endswith(".csv"):
+                    imported_df = pd.read_csv(uploaded_customers)
+                else:
+                    imported_df = pd.read_excel(uploaded_customers)
+                imported_df.columns = [
+                    str(column).strip().lower() for column in imported_df.columns
+                ]
+                required_columns = (
+                    "name",
+                    "email",
+                    "preferred_destination",
+                    "last_booking_date",
+                    "loyalty_tier",
+                    "interests",
+                )
+                missing_columns = set(required_columns).difference(imported_df.columns)
+                if missing_columns:
+                    raise ValueError(
+                        "Spreadsheet is missing columns: "
+                        + ", ".join(sorted(missing_columns))
+                    )
+                records = []
+                for row_number, row in enumerate(
+                    imported_df[list(required_columns)].fillna("").to_dict("records"),
+                    start=2,
+                ):
+                    record = {key: str(value).strip() for key, value in row.items()}
+                    if not record["name"] or not record["email"]:
+                        raise ValueError(
+                            f"Spreadsheet row {row_number} needs both name and email."
+                        )
+                    records.append(record)
+                inserted, skipped = import_customers(records)
+            except (ValueError, UnicodeDecodeError, ImportError) as exc:
+                st.error(f"Could not import spreadsheet: {exc}")
+            else:
+                st.success(
+                    f"Imported {inserted} customer(s) as Pending; "
+                    f"skipped {skipped} duplicate(s)."
+                )
+
+        try:
+            customer_conn = sqlite3.connect(DB_PATH)
+            try:
+                df_customers = pd.read_sql_query(
+                    "SELECT * FROM existing_customers", customer_conn
+                )
+            finally:
+                customer_conn.close()
+        except sqlite3.OperationalError:
+            df_customers = pd.DataFrame()
+
+        if df_customers.empty:
+            st.info("Import a customer spreadsheet to create a campaign audience.")
+        else:
+            if st.button(
+                "Launch Campaign for Pending Customers", key="launch_outbound_btn"
+            ):
+                with st.spinner("Sending campaign requests through Make.com..."):
+                    try:
+                        result = trigger_outbound_campaign(
+                            webhook_url=campaign_webhook_url(),
+                        )
+                    except CampaignConfigurationError as exc:
+                        st.error(str(exc))
+                    except Exception as exc:
+                        st.error(
+                            f"Campaign could not be completed "
+                            f"({type(exc).__name__}): {exc}"
+                        )
+                    else:
+                        if result.processed == 0:
+                            st.warning("No pending customers found to process.")
+                        else:
+                            st.info(
+                                f"Processed {result.processed} customer(s): "
+                                f"{result.sent} accepted by Make, "
+                                f"{result.failed} failed."
+                            )
+                            for error in result.errors:
+                                st.error(error)
+
+                customer_conn = sqlite3.connect(DB_PATH)
+                try:
+                    df_customers = pd.read_sql_query(
+                        "SELECT * FROM existing_customers", customer_conn
+                    )
+                finally:
+                    customer_conn.close()
+
+            st.dataframe(df_customers, width="stretch", hide_index=True)
 
 # -------------------------- DATA QUALITY --------------------------
 elif page == "Data Quality & Reconciliation":
