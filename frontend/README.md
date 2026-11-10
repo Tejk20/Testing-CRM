@@ -63,9 +63,11 @@ Set `VITE_API_BASE_URL` to the Django **origin** (for example `http://127.0.0.1:
 | --- | --- |
 | `/connect/login` | Email/password login; organization selection when requested by Django |
 | `/connect/register` | Organization + CEO registration; backend creates its trial license |
-| `/live/dashboard` | Verified user/organization/role; notice that live analytics are unavailable |
+| `/live/dashboard` | CEO: separate Django CRM counts and browser-demo Sales → Accounts workflow overview; other roles retain their permitted organization landing page |
 | `/live/crm` | Paginated customer list, create and edit |
-| `/live/sales` | Paginated lead list, status filter, create and edit |
+| `/live/sales` | Live CRM counts/links plus organization-scoped local demo bookings, payments and Accounts submission |
+| `/live/sales/leads` | Existing paginated lead list, status filter, create and edit |
+| `/live/finance` | Organization-scoped demo Accounts reviews: pending/verified/rejected views, independent approve/reject decisions and audit history |
 
 Services use the actual `/api/v1/auth/login/`, `register-organization/`, `refresh/`, `me/`, `/api/v1/customers/` and `/api/v1/leads/` routes. Customer/lead edits use PATCH detail routes. Envelopes, pagination and snake_case fields come from Django's views/serializers. Decimal lead values remain strings; no currency is inferred.
 
@@ -78,6 +80,10 @@ Create/edit controls follow `/me/` permissions. Django remains authoritative for
 Registration creates real records. If registration succeeds but `/me/` fails, the UI directs the user to sign in rather than register again. If a request is interrupted, check sign-in before retrying registration. Recovery, invitations and additional-company onboarding have no current API.
 
 See [Django integration evidence and verification](docs/django-integration.md).
+
+Sprint 2 Phase 3 scope, persistence, demo permissions and pending booking/payment contracts: [Sales to Accounts workflow](docs/sprint-2-sales.md). Bookings, Cash/UPI/Online receipt recording, Accounts submission and verification operate only on shared localStorage state; they make no Django or payment-provider requests. Accounts decisions and reasons appear in Sales. Authorized reviewers cannot decide receipts they recorded or submitted, and Sales roles cannot verify. Existing Phase 2 records remain readable. Each organization starts empty.
+
+Sprint 2 Phase 4 completes browser-demo CEO visibility at `/live/dashboard`: booking totals, submitted/pending/verified/rejected receipts, verified value, outstanding, coverage, recent activity and permission-checked detail navigation. It requires the CEO role plus booking/payment read permissions and uses the same organization-scoped store without writing new records or seeding data. Real Django lead/customer counts stay in a distinct panel; financial analytics APIs remain pending. [Phase 4 behavior, validation and files](docs/sprint-2-ceo.md).
 
 ## Authentication and organization UI preview
 

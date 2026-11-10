@@ -35,8 +35,12 @@ TenantJWTAuthentication re-checks membership/organization status on every reques
 - /login, /register, /forgot-password, /onboarding and /workspaces remain UI previews.
 - /connect/login and /connect/register send real requests when submitted.
 - /live/* requires a verified in-memory session; navigation stays within that prefix.
-- /live/dashboard shows verified identity and the analytics dependency, never SunRaj figures for the live tenant.
+- /live/dashboard shows a CEO-only browser-demo workflow overview, separately labelled from live Django lead/customer counts. It never substitutes SunRaj sample figures for the live tenant. Non-CEO roles keep their permitted organization landing page.
 - API failures never fall back to mock records. Configuring an origin alone never enables live mode.
+
+Sprint 2 Phase 3 keeps live customer/lead counts and CRUD separate from an organization-scoped localStorage workflow at /live/sales. Demo bookings, Cash/UPI/Online receipts, Accounts submissions and review decisions persist across refresh and re-login. /live/finance offers pending/verified/rejected views for payment readers; decisions also require approval permission and an independent reviewer. Sales roles cannot verify, and neither the recorder nor submitter can decide that receipt. Sales displays decisions/reasons and updated balances. Lead CRUD stays at /live/sales/leads. No booking/payment/review endpoints are called. See sprint-2-sales.md for demo rules, Phase 2 record compatibility and pending backend contracts.
+
+Sprint 2 Phase 4 adds local workflow totals, balances, coverage and recent activity at /live/dashboard for the CEO role with deal/payment read access. Drill-down links open organization-scoped Sales bookings and Accounts submissions using frontend query parameters; existing guards remain authoritative in the UI. CEO figures reload after signing in following a refresh. No server analytics/financial endpoint is called. See sprint-2-ceo.md and the separate Sarvesh/Nihar dependency documents.
 
 ## Verification
 
