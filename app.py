@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from engine.email_templates import EMAIL_TEMPLATES
 from outbound_campaign import (
     DB_PATH,
     CampaignConfigurationError,
@@ -822,7 +823,13 @@ elif page == "Customer & New Business":
     with st.expander("Automated Outbound Marketing Campaigns", expanded=False):
         st.write(
             "Send pending customers through the configured Make.com workflow. "
-            "A customer is marked Sent only when Make returns HTTP 200."
+            "A customer is marked Sent only when Make returns a matching delivery confirmation."
+        )
+        template_key = st.selectbox(
+            "Personalization template",
+            options=list(EMAIL_TEMPLATES),
+            format_func=lambda key: key.replace("_", " ").title(),
+            key="outbound_template_key",
         )
         with st.expander("Webhook setup", expanded=False):
             st.markdown(
@@ -910,6 +917,7 @@ elif page == "Customer & New Business":
                     try:
                         result = trigger_outbound_campaign(
                             webhook_url=campaign_webhook_url(),
+                            template_key=template_key,
                         )
                     except CampaignConfigurationError as exc:
                         st.error(str(exc))
@@ -924,7 +932,7 @@ elif page == "Customer & New Business":
                         else:
                             st.info(
                                 f"Processed {result.processed} customer(s): "
-                                f"{result.sent} accepted by Make, "
+                                f"{result.sent} confirmed by Make, "
                                 f"{result.failed} failed."
                             )
                             for error in result.errors:

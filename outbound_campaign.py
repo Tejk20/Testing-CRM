@@ -1,14 +1,17 @@
 import logging
 import sqlite3
+import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping
 
 import requests
+from engine.email_templates import EMAIL_TEMPLATES, build_llm_context
 
 DB_PATH = str(Path(__file__).resolve().with_name("crm_database.db"))
 WEBHOOK_TIMEOUT = 10
+MAX_WEBHOOK_ATTEMPTS = 3
 
 logger = logging.getLogger(__name__)
 
@@ -97,11 +100,70 @@ def _customer_payload(customer: tuple[object, ...]) -> dict[str, str]:
     }
 
 
-def trigger_outbound_campaign(*, webhook_url: str | None) -> CampaignResult:
+def _post_with_retries(webhook_url: str, payload: dict[str, object]) -> requests.Response:
+    response = None
+    for attempt in range(1, MAX_WEBHOOK_ATTEMPTS + 1):
+        try:
+            response = requests.post(
+                webhook_url,
+                json=payload,
+                timeout=WEBHOOK_TIMEOUT,
+            )
+        except requests.RequestException as exc:
+            if attempt == MAX_WEBHOOK_ATTEMPTS:
+                raise
+            logger.warning(
+                "Outbound webhook request failed (%s); retry %s/%s",
+                type(exc).__name__,
+                attempt,
+                MAX_WEBHOOK_ATTEMPTS - 1,
+            )
+        else:
+            if response.status_code < 500 and response.status_code != 429:
+                return response
+            if attempt == MAX_WEBHOOK_ATTEMPTS:
+                return response
+            logger.warning(
+                "Outbound webhook returned HTTP %s; retry %s/%s",
+                response.status_code,
+                attempt,
+                MAX_WEBHOOK_ATTEMPTS - 1,
+            )
+
+        time.sleep(0.25 * (2 ** (attempt - 1)))
+
+    if response is None:
+        raise RuntimeError("Outbound webhook retry loop ended without a response.")
+    return response
+
+
+def _is_confirmed_send(response: requests.Response, idempotency_key: str) -> bool:
+    if response.status_code != 200:
+        return False
+    try:
+        result = response.json()
+    except ValueError:
+        return False
+    return (
+        isinstance(result, dict)
+        and result.get("status") in {"sent", "delivered"}
+        and result.get("idempotency_key") == idempotency_key
+    )
+
+
+def trigger_outbound_campaign(
+    *,
+    webhook_url: str | None,
+    template_key: str = "travel_reengagement_v1",
+) -> CampaignResult:
     if not webhook_url or not webhook_url.strip():
         raise CampaignConfigurationError(
             "The outbound Make.com webhook is not configured. Set "
             "MAKE_OUTBOUND_WEBHOOK_URL in the environment or Streamlit secrets."
+        )
+    if template_key not in EMAIL_TEMPLATES:
+        raise CampaignConfigurationError(
+            f"Unknown outbound email template: {template_key}"
         )
 
     with closing(sqlite3.connect(DB_PATH)) as conn:
@@ -128,28 +190,36 @@ def trigger_outbound_campaign(*, webhook_url: str | None) -> CampaignResult:
                 errors.append(error)
                 continue
 
+            idempotency_key = f"outbound-customer-{customer_id}"
+            payload: dict[str, object] = {
+                **data,
+                "automation": {
+                    "event": "outbound_campaign.requested",
+                    "template_key": template_key,
+                    "idempotency_key": idempotency_key,
+                    "llm_context": build_llm_context(template_key, data),
+                },
+            }
+
             try:
-                response = requests.post(
-                    webhook_url,
-                    json=data,
-                    timeout=WEBHOOK_TIMEOUT,
-                )
+                response = _post_with_retries(webhook_url, payload)
             except requests.RequestException as exc:
                 error = (
                     f"Customer {customer_id}: Make webhook request failed "
-                    f"({type(exc).__name__}): {exc}"
+                    f"after {MAX_WEBHOOK_ATTEMPTS} attempts ({type(exc).__name__})."
                 )
-                logger.exception("Outbound webhook failed for customer %s", customer_id)
+                logger.error("Outbound webhook failed for customer %s", customer_id)
                 errors.append(error)
                 continue
 
-            if response.status_code != 200:
-                response_detail = response.text.strip()
-                error = (
-                    f"Customer {customer_id}: Make webhook returned HTTP "
-                    f"{response.status_code}"
-                    + (f": {response_detail}" if response_detail else ".")
-                )
+            if not _is_confirmed_send(response, idempotency_key):
+                if response.status_code == 200:
+                    error = f"Customer {customer_id}: Make did not confirm delivery."
+                else:
+                    error = (
+                        f"Customer {customer_id}: Make returned HTTP "
+                        f"{response.status_code}; delivery was not confirmed."
+                    )
                 logger.error("%s", error)
                 errors.append(error)
                 continue
@@ -165,6 +235,10 @@ def trigger_outbound_campaign(*, webhook_url: str | None) -> CampaignResult:
             conn.commit()
             if cursor.rowcount == 1:
                 sent += 1
+                logger.info(
+                    "Outbound campaign delivery confirmed for customer %s",
+                    customer_id,
+                )
             else:
                 error = (
                     f"Customer {customer_id}: Make accepted the request, "
