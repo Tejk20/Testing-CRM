@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDemoSalesStore, decodeDemoSales, demoStorageKey } from '../src/features/sales/workflow/store.ts'
-import { bookingSummary, parseAmount, validDate, validateBooking, validatePayment, workflowAccess } from '../src/features/sales/workflow/model.ts'
+import { bookingReference, bookingSummary, parseAmount, paymentReference, validDate, validateBooking, validatePayment, validateVerification, verificationBlock, workflowAccess } from '../src/features/sales/workflow/model.ts'
+import { filterReviews, reviewTotals } from '../src/features/sales/workflow/reviews.ts'
 import { canAccessModule } from '../src/features/auth/live/moduleAccess.ts'
 
 const salesperson = (organizationId = 'org-a') => ({
@@ -41,16 +42,16 @@ test('booking validation checks required fields, actual calendar dates and limit
     ['customer', 'title', 'amount', 'date', 'notes'])
 })
 
-test('the workflow requires existing read/write capabilities and keeps Accounts read-only', () => {
-  assert.deepEqual(workflowAccess(salesperson()), { sales: true, create: true, record: true, submit: true, accounts: false })
+test('the workflow requires existing capabilities and keeps payment readers without approval access read-only', () => {
+  assert.deepEqual(workflowAccess(salesperson()), { sales: true, create: true, record: true, submit: true, accounts: false, verify: false })
   const readOnly = { ...salesperson(), permissions: ['deals:read'] }
-  assert.deepEqual(workflowAccess(readOnly), { sales: true, create: false, record: false, submit: false, accounts: false })
+  assert.deepEqual(workflowAccess(readOnly), { sales: true, create: false, record: false, submit: false, accounts: false, verify: false })
   const accounts = { ...salesperson(), role: 'accounts', permissions: ['payments:*', 'customers:read'] }
   assert.equal(canAccessModule(accounts, '/sales'), false)
-  assert.deepEqual(workflowAccess(accounts), { sales: false, create: false, record: false, submit: false, accounts: true })
+  assert.deepEqual(workflowAccess(accounts), { sales: false, create: false, record: false, submit: false, accounts: true, verify: false })
   assert.equal(workflowAccess({ ...salesperson(), permissions: ['leads:*'] }).sales, false)
   assert.deepEqual(workflowAccess({ ...salesperson(), role: 'ceo', permissions: ['*:*'] }),
-    { sales: true, create: true, record: true, submit: true, accounts: true })
+    { sales: true, create: true, record: true, submit: true, accounts: true, verify: true })
 })
 
 test('new organizations start empty and bookings survive a fresh store without storing credentials', async () => {
@@ -252,4 +253,228 @@ test('cancelled operations do not save any data', async () => {
   controller.abort()
   await assert.rejects(pending, { name: 'AbortError' })
   assert.equal(storage.values.size, 0)
+})
+
+const reviewer = (overrides = {}) => ({ ...salesperson(),
+  user: { id: 'accounts-user', full_name: 'Example Accountant', email: 'accounts@example.test' },
+  role: 'accounts', permissions: ['payments:*', 'approvals:approve', 'customers:read'], ...overrides,
+})
+const approve = { outcome: 'verified', reason: '' }
+const reject = { outcome: 'rejected', reason: 'Reference does not match the evidence.' }
+async function submitted(ctx = setup()) {
+  await ctx.store.createBooking(booking, 'booking')
+  await ctx.store.recordPayment(payment('booking'), 'payment')
+  await ctx.store.submitToAccounts('booking')
+  ctx.setIdentity(reviewer())
+  return ctx
+}
+
+test('a permitted independent reviewer approves with persisted identity, timestamps, transitions and audit history', async () => {
+  const ctx = await submitted()
+  const result = await ctx.store.decidePayment('payment', { ...approve, reason: ' Checked evidence. ' })
+  assert.equal(result.status, 'verified')
+  assert.deepEqual(result.decision, { outcome: 'verified', reason: 'Checked evidence.', at: now().toISOString(),
+    by: { id: 'accounts-user', name: 'Example Accountant', role: 'accounts' } })
+  const restored = createDemoSalesStore(ctx.config).getSnapshot().data
+  assert.equal(restored.version, 2)
+  assert.equal(restored.payments[0].status, 'verified')
+  assert.deepEqual(restored.audit.map((event) => event.action), ['booking-created', 'payment-recorded', 'payment-submitted', 'payment-verified'])
+  assert.deepEqual(restored.audit.at(-1), { id: 'audit:payment:payment-verified', bookingId: 'booking', paymentId: 'payment',
+    action: 'payment-verified', at: now().toISOString(), by: result.decision.by, from: 'pending-accounts', to: 'verified',
+    reason: 'Checked evidence.', legacy: false })
+  assert.equal(bookingSummary(restored.bookings[0], restored.payments).status, 'partially-verified')
+  assert.doesNotMatch(ctx.storage.getItem(ctx.store.key), /accounts@example|sales@example|password|access_token/)
+})
+
+test('rejection requires a non-blank reason, rejects invalid outcomes and limits notes without saving', async () => {
+  const ctx = await submitted()
+  const before = ctx.storage.getItem(ctx.store.key)
+  for (const values of [{ outcome: 'rejected', reason: ' \n ' }, { ...approve, reason: 'x'.repeat(2001) }, { outcome: 'paid', reason: '' }]) {
+    assert.ok(Object.keys(validateVerification(values)).length)
+    await assert.rejects(ctx.store.decidePayment('payment', values))
+    assert.equal(ctx.storage.getItem(ctx.store.key), before)
+  }
+  const result = await ctx.store.decidePayment('payment', { ...reject, reason: '  Missing evidence.  ' })
+  assert.equal(result.status, 'rejected')
+  assert.equal(result.decision.reason, 'Missing evidence.')
+  assert.equal(ctx.store.getSnapshot().data.audit.at(-1).action, 'payment-rejected')
+})
+
+test('Sales, payment-only readers and users without payment read cannot verify even through store commands', async () => {
+  const ctx = await submitted()
+  for (const identity of [salesperson(), { ...salesperson(), permissions: ['*:*'] },
+    reviewer({ permissions: ['payments:*'] }), reviewer({ permissions: ['approvals:approve', 'invoices:read'] }),
+    null, reviewer({ organization: { id: 'other', name: 'Other' } })]) {
+    ctx.setIdentity(identity)
+    if (identity) assert.equal(workflowAccess(identity).verify && identity.organization.id === 'org-a', false)
+    await assert.rejects(ctx.store.decidePayment('payment', approve), /does not allow/)
+  }
+  assert.equal(ctx.store.getSnapshot().data.audit.length, 3)
+})
+
+test('the recorder and submitter cannot review their own receipts, including after gaining CEO permissions', async () => {
+  const ctx = setup()
+  await ctx.store.createBooking(booking, 'booking')
+  await ctx.store.recordPayment(payment('booking'), 'payment')
+  ctx.setIdentity({ ...salesperson(), user: { ...salesperson().user, id: 'submitter' } })
+  await ctx.store.submitToAccounts('booking')
+  for (const id of ['sales-user', 'submitter']) {
+    const identity = reviewer({ role: 'ceo', permissions: ['*:*'], user: { ...reviewer().user, id } })
+    ctx.setIdentity(identity)
+    assert.match(verificationBlock(identity, ctx.store.getSnapshot().data.payments[0]), /different authorized user/)
+    await assert.rejects(ctx.store.decidePayment('payment', approve), /different authorized user/)
+  }
+  ctx.setIdentity(reviewer())
+  await ctx.store.decidePayment('payment', approve)
+})
+
+test('recorded or missing payments cannot be decided and terminal decisions cannot be repeated, reversed or resubmitted', async () => {
+  for (const outcome of [approve, reject]) {
+    const ctx = setup()
+    await ctx.store.createBooking(booking, 'booking')
+    await ctx.store.recordPayment(payment('booking'), 'payment')
+    ctx.setIdentity(reviewer())
+    await assert.rejects(ctx.store.decidePayment('payment', outcome), /submitted/)
+    await assert.rejects(ctx.store.decidePayment('missing', outcome), /organization/)
+    ctx.setIdentity(salesperson())
+    await ctx.store.submitToAccounts('booking')
+    ctx.setIdentity(reviewer())
+    await ctx.store.decidePayment('payment', outcome)
+    for (const attempted of [approve, reject]) await assert.rejects(ctx.store.decidePayment('payment', attempted), /cannot be changed/)
+    ctx.setIdentity(salesperson())
+    await assert.rejects(ctx.store.submitToAccounts('booking'), /no new payments/)
+    assert.equal(ctx.store.getSnapshot().data.audit.length, 4)
+  }
+})
+
+test('concurrent and stale-store decisions reread persisted state and record exactly one decision', async () => {
+  const ctx = await submitted()
+  const stale = createDemoSalesStore(ctx.config)
+  const results = await Promise.allSettled([ctx.store.decidePayment('payment', approve), ctx.store.decidePayment('payment', reject)])
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1)
+  await assert.rejects(stale.decidePayment('payment', reject), /cannot be changed/)
+  stale.reload()
+  assert.equal(stale.getSnapshot().data.payments[0].status, 'verified')
+  assert.equal(stale.getSnapshot().data.audit.filter((event) => event.action === 'payment-verified').length, 1)
+})
+
+test('verification rechecks changed permission, organization and sign-out after the lock wait', async () => {
+  for (const next of [null, reviewer({ permissions: ['payments:read'] }), reviewer({ organization: { id: 'other', name: 'Other' } })]) {
+    const ctx = await submitted()
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    const locked = createDemoSalesStore({ ...ctx.config, exclusive: async (operation) => { await gate; return operation() } })
+    const pending = locked.decidePayment('payment', approve)
+    ctx.setIdentity(next)
+    release()
+    await assert.rejects(pending, /does not allow/)
+    assert.equal(locked.getSnapshot().data.payments[0].status, 'pending-accounts')
+  }
+})
+
+test('verification cancellation, storage failure and clock reversal retain pending state and audit', async () => {
+  const ctx = await submitted()
+  const original = ctx.storage.getItem(ctx.store.key)
+  const controller = new AbortController()
+  const operation = ctx.store.decidePayment('payment', approve, { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(operation, { name: 'AbortError' })
+  const earlier = createDemoSalesStore({ ...ctx.config, now: () => new Date('2026-11-08T12:00:00Z') })
+  await assert.rejects(earlier.decidePayment('payment', approve), /before submission/)
+  ctx.storage.setItem = () => { throw new Error('Storage is full') }
+  await assert.rejects(ctx.store.decidePayment('payment', approve), /could not be saved/)
+  assert.equal(ctx.storage.getItem(ctx.store.key), original)
+  assert.equal(ctx.store.getSnapshot().data.payments[0].status, 'pending-accounts')
+  assert.equal(ctx.store.getSnapshot().data.audit.length, 3)
+})
+
+test('rejected receipts release balance, retain evidence and references, and allow only distinct replacements', async () => {
+  const ctx = setup()
+  const saved = await ctx.store.createBooking(booking, 'booking')
+  await ctx.store.recordPayment(payment('booking', { amount: '1000', method: 'upi', reference: 'ORIGINAL' }), 'payment')
+  await ctx.store.submitToAccounts('booking')
+  ctx.setIdentity(reviewer())
+  await ctx.store.decidePayment('payment', reject)
+  let summary = bookingSummary(saved, ctx.store.getSnapshot().data.payments)
+  assert.equal(summary.status, 'payment-rejected')
+  assert.equal(summary.recordedPaise, 0)
+  assert.equal(summary.remainingPaise, 100000)
+  ctx.setIdentity(salesperson())
+  await assert.rejects(ctx.store.recordPayment(payment('booking', { method: 'online', reference: 'original' }), 'duplicate'), /already recorded/)
+  await ctx.store.recordPayment(payment('booking', { amount: '1000', method: 'upi', reference: 'REPLACEMENT' }), 'replacement')
+  await ctx.store.submitToAccounts('booking')
+  assert.equal(bookingSummary(saved, ctx.store.getSnapshot().data.payments).status, 'pending-accounts')
+  ctx.setIdentity(reviewer())
+  await ctx.store.decidePayment('replacement', approve)
+  summary = bookingSummary(saved, ctx.store.getSnapshot().data.payments)
+  assert.equal(summary.status, 'verified')
+  assert.equal(summary.verifiedPaise, 100000)
+  assert.equal(summary.rejected.length, 1)
+  assert.equal(summary.remainingPaise, 0)
+  assert.equal(createDemoSalesStore(ctx.config).getSnapshot().data.audit.length, 7)
+})
+
+test('review views intersect search, status and method, exclude drafts, and preserve all-record KPI totals', async () => {
+  const ctx = await submitted()
+  await ctx.store.decidePayment('payment', approve)
+  ctx.setIdentity(salesperson())
+  await ctx.store.recordPayment(payment('booking', { method: 'upi', reference: 'CHECK-REF', amount: '100' }), 'upi')
+  await ctx.store.submitToAccounts('booking')
+  await ctx.store.recordPayment(payment('booking', { method: 'online', reference: 'ONLINE-REF', amount: '150' }), 'online')
+  await ctx.store.submitToAccounts('booking')
+  ctx.setIdentity(reviewer())
+  await ctx.store.decidePayment('online', reject)
+  ctx.setIdentity(salesperson())
+  await ctx.store.recordPayment(payment('booking', { notes: 'Draft receipt', amount: '10' }), 'draft')
+  const data = ctx.store.getSnapshot().data
+  const all = { status: 'all', method: '', search: '' }
+  assert.equal(filterReviews(data, all).length, 3)
+  for (const search of ['example customer', 'Example Service', bookingReference(data.bookings[0]), paymentReference(data.payments.find((item) => item.id === 'upi')), 'check-ref']) {
+    assert.ok(filterReviews(data, { ...all, search }).length, search)
+  }
+  assert.equal(filterReviews(data, { ...all, status: 'pending-accounts', method: 'upi', search: ' CHECK-REF ' })[0].id, 'upi')
+  assert.equal(filterReviews(data, { ...all, status: 'verified', method: 'upi' }).length, 0)
+  assert.equal(filterReviews(data, { ...all, status: 'rejected' })[0].id, 'online')
+  assert.equal(filterReviews(data, { ...all, search: 'does-not-exist' }).length, 0)
+  assert.deepEqual(reviewTotals(data), { pending: 1, verified: 1, rejected: 1, verifiedPaise: 25050 })
+})
+
+test('Phase 2 data is read without overwriting, then migrated on the next action without inventing actor details', async () => {
+  const ctx = await submitted()
+  const current = JSON.parse(ctx.storage.getItem(ctx.store.key))
+  const legacy = JSON.stringify({ version: 1, organizationId: current.organizationId, bookings: current.bookings,
+    payments: current.payments.map(({ decision: _decision, ...rest }) => rest) })
+  ctx.storage.setItem(ctx.store.key, legacy)
+  const restored = createDemoSalesStore(ctx.config)
+  assert.equal(ctx.storage.getItem(ctx.store.key), legacy)
+  assert.equal(restored.getSnapshot().data.audit.length, 3)
+  assert.ok(restored.getSnapshot().data.audit.every((event) => event.legacy && event.by.name === null && event.by.role === null))
+  assert.equal(restored.getSnapshot().data.payments[0].decision, null)
+  await restored.decidePayment('payment', approve)
+  assert.equal(JSON.parse(ctx.storage.getItem(ctx.store.key)).version, 2)
+  assert.equal(restored.getSnapshot().data.audit.length, 4)
+  assert.equal(restored.getSnapshot().data.audit.at(-1).legacy, false)
+})
+
+test('missing audit events, inconsistent metadata, self-verification and blank persisted rejections are rejected', async () => {
+  const ctx = await submitted()
+  await ctx.store.decidePayment('payment', reject)
+  const raw = ctx.storage.getItem(ctx.store.key)
+  const corruptions = [
+    (data) => { data.audit.pop() },
+    (data) => { data.audit[0].by.id = 'wrong-actor' },
+    (data) => { data.audit.at(-1).to = 'verified' },
+    (data) => { data.audit.at(-1).reason = 'Different reason' },
+    (data) => { data.payments[0].decision = null },
+    (data) => { data.payments[0].decision.outcome = 'verified' },
+    (data) => { data.payments[0].decision.reason = ' ' },
+    (data) => { data.payments[0].decision.by.id = 'sales-user' },
+    (data) => { data.payments[0].decision.by.role = 'sales' },
+    (data) => { data.payments[0].decision.at = '2026-11-01T12:00:00Z' },
+  ]
+  for (const corrupt of corruptions) {
+    const data = JSON.parse(raw)
+    corrupt(data)
+    assert.throws(() => decodeDemoSales(JSON.stringify(data), 'org-a'), /unavailable/)
+  }
 })

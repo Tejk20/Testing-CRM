@@ -2,13 +2,18 @@ import type { Identity } from '../../auth/live/types.ts'
 import { hasPermission } from '../../auth/live/session.ts'
 import { canAccessModule } from '../../auth/live/moduleAccess.ts'
 import type { FieldErrors } from '../../../lib/forms/validation.ts'
-import type { BookingStatus, BookingValues, DemoBooking, DemoPayment, PaymentValues } from './types.ts'
+import type { BookingStatus, BookingValues, DemoBooking, DemoPayment, PaymentStatus, PaymentValues, VerificationValues } from './types.ts'
 
 export const MAX_AMOUNT_PAISE = 99_999_999_999
 export const paymentLabels = { cash: 'Cash', upi: 'UPI', online: 'Online' } as const
 export const bookingStatusLabels: Record<BookingStatus, string> = {
   'awaiting-payment': 'Awaiting payment', 'payment-recorded': 'Payment recorded', 'pending-accounts': 'Pending Accounts',
+  verified: 'Verified', 'partially-verified': 'Partially verified', 'payment-rejected': 'Payment rejected',
 }
+export const paymentStatusLabels: Record<PaymentStatus, string> = {
+  recorded: 'Recorded · not submitted', 'pending-accounts': 'Pending Accounts', verified: 'Verified', rejected: 'Rejected',
+}
+export const paymentReference = (payment: DemoPayment) => 'PAY-' + payment.id.replaceAll('-', '').slice(0, 12).toUpperCase()
 export function parseAmount(value: string): number | null {
   const text = value.trim()
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(text)) return null
@@ -29,21 +34,42 @@ export const bookingReference = (booking: DemoBooking) => 'DEMO-' + booking.id.r
 
 export function workflowAccess(identity: Identity) {
   const sales = canAccessModule(identity, '/sales') && hasPermission(identity, 'deals', 'read')
+  const accounts = canAccessModule(identity, '/finance') && hasPermission(identity, 'payments', 'read')
   return {
     sales,
     create: sales && hasPermission(identity, 'deals', 'create'),
     record: sales && hasPermission(identity, 'deals', 'update'),
     submit: sales && hasPermission(identity, 'deals', 'update'),
-    accounts: canAccessModule(identity, '/finance') && hasPermission(identity, 'payments', 'read'),
+    accounts,
+    verify: accounts && identity.role !== 'sales' && hasPermission(identity, 'approvals', 'approve'),
   }
 }
 export function bookingSummary(booking: DemoBooking, payments: readonly DemoPayment[]) {
   const linked = payments.filter((payment) => payment.bookingId === booking.id)
-  const recordedPaise = linked.reduce((sum, payment) => sum + payment.amountPaise, 0)
+  const recordedPaise = linked.filter((payment) => payment.status !== 'rejected').reduce((sum, payment) => sum + payment.amountPaise, 0)
+  const verified = linked.filter((payment) => payment.status === 'verified')
+  const rejected = linked.filter((payment) => payment.status === 'rejected')
+  const verifiedPaise = verified.reduce((sum, payment) => sum + payment.amountPaise, 0)
   const pending = linked.filter((payment) => payment.status === 'pending-accounts')
   const unsubmitted = linked.filter((payment) => payment.status === 'recorded')
-  const status: BookingStatus = pending.length ? 'pending-accounts' : linked.length ? 'payment-recorded' : 'awaiting-payment'
-  return { status, linked, pending, unsubmitted, recordedPaise, remainingPaise: booking.amountPaise - recordedPaise }
+  const status: BookingStatus = pending.length ? 'pending-accounts' : unsubmitted.length ? 'payment-recorded'
+    : verifiedPaise === booking.amountPaise ? 'verified' : rejected.length ? 'payment-rejected'
+      : verified.length ? 'partially-verified' : 'awaiting-payment'
+  return { status, linked, pending, unsubmitted, verified, rejected, verifiedPaise, recordedPaise, remainingPaise: booking.amountPaise - recordedPaise }
+}
+export function verificationBlock(identity: Identity, payment: DemoPayment): string | null {
+  if (!workflowAccess(identity).verify) return 'Verification requires payment-read and approval permissions. Sales users cannot verify payments.'
+  if (payment.status === 'recorded') return 'This receipt must be submitted to Accounts before a decision can be made.'
+  if (payment.status !== 'pending-accounts') return 'Completed decisions cannot be changed.'
+  if (payment.createdBy === identity.user.id || payment.submittedBy === identity.user.id) return 'A different authorized user must review this receipt. You recorded or submitted it.'
+  return null
+}
+export function validateVerification(values: VerificationValues): FieldErrors<VerificationValues> {
+  const errors: FieldErrors<VerificationValues> = {}
+  if (!['verified', 'rejected'].includes(values.outcome)) errors.outcome = 'Choose an approval or rejection.'
+  if (values.outcome === 'rejected' && !values.reason.trim()) errors.reason = 'Enter a rejection reason.'
+  else if (values.reason.trim().length > 2000) errors.reason = 'Use 2,000 characters or fewer.'
+  return errors
 }
 export function validateBooking(values: BookingValues): FieldErrors<BookingValues> {
   const errors: FieldErrors<BookingValues> = {}

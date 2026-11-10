@@ -21,9 +21,9 @@ export function PendingAccountsQueue() {
     { id: 'notes', label: 'Notes', render: (payment) => <span className="block max-w-52 whitespace-normal break-words">{payment.notes || '—'}</span> },
     { id: 'status', label: 'Status', render: () => <Badge tone="attention">Pending Accounts</Badge> },
   ]
-  return <SectionCard title="Pending Accounts queue" description="Submitted demo payments awaiting a later verification step." action={<Badge tone="attention">{pending.length} pending</Badge>}>
+  return <SectionCard title="Pending Accounts queue" description="Submitted receipts awaiting an Accounts decision." action={<Badge tone="attention">{pending.length} pending</Badge>}>
     {error ? <DataState kind="error" title="Local queue unavailable" description={error} onRetry={store.reload} />
       : !pending.length ? <DataState kind="empty" title="No pending submissions" description="Record a payment and submit it from the Sales workspace to add it here." />
-        : <><p className="mb-3 text-xs leading-5 text-muted">Read-only queue. Verification, rejection and CEO reporting are not implemented in this phase.</p><DataTable caption="Organization-scoped demo payments pending Accounts. No funds have been verified." rows={pending} columns={columns} rowKey={(payment) => payment.id} /></>}
+        : <><p className="mb-3 text-xs leading-5 text-muted">Read-only queue. Completed decisions and rejection reasons appear in each booking’s payment history.</p><DataTable caption="Organization-scoped demo payments pending Accounts" rows={pending} columns={columns} rowKey={(payment) => payment.id} /></>}
   </SectionCard>
 }

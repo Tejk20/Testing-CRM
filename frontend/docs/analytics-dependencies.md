@@ -4,6 +4,25 @@ Status: **pending confirmation**. Current demo calculations are reference behavi
 
 ## KPI definitions
 
+### Sprint 2 Phase 4 workflow overview
+
+`src/features/dashboard/live/workflowOverview.ts` computes provisional **browser-demo** workflow summaries, never production revenue, profit or receivables. The separate `/dashboard` sample and its existing analytics adapter remain unchanged. No combined total mixes Django CRM counts, local financial records or Streamlit sample figures.
+
+| Demo metric | Current calculation |
+| --- | --- |
+| Bookings / booked amount | Count and sum of local booking records, in integer INR paise |
+| Submitted payments | Current pending + verified + rejected receipt counts; unsubmitted receipts excluded |
+| Pending / verified / rejected | Current receipt status counts, with amounts summed separately |
+| Verified amount | Sum of receipts with a final local verified decision |
+| Outstanding amount | Booked value minus verified amount; includes pending, unsubmitted and uncovered value |
+| No active receipt / Sales remaining balance | Booked value minus recorded, pending and verified receipts; rejected receipts excluded |
+| Coverage chart | Verified + pending + unsubmitted + no active receipt equals booked value |
+| Recent activity | Latest eight saved audit events, newest timestamp first; append order breaks timestamp ties |
+
+Rejected receipts remain in history and do not reduce outstanding. A distinct replacement can restore coverage, so historical receipt amounts can exceed booked value. A fully verified booking takes priority over its historical rejection in the derived booking status. Activity describes the historical event and labels each linked receipt's **current** status separately.
+
+Nihar: confirm these definitions, counts versus unique bookings, treatment of partial receipts, rejected/replaced/corrected payments, reversals, overpayments/refunds, taxes/fees, revenue-recognition timing and whether outstanding should mean unverified or uncollected value. Confirm production periods and date basis (booking/payment/submission/decision), currency/precision, zero versus missing values, rounding, freshness and reconciliation with the server ledger. Provide expected examples for partial, rejected, replaced, fully verified, empty and multi-organization cases. The current overview covers all local saved records, with no invented period, trend, profit or growth output.
+
 Confirm what sales and profit represent (including gross/net treatment, costs, service charges, returns and adjustments), transaction-count definitions, business-vertical grouping and the reporting-period scope.
 
 The demo uses the five illustrative Streamlit rows. It sums sales/profit/counts and calculates overall margin as total profit divided by total sales. Reported row margins remain source percentages. Confirm whether these formulas and definitions are appropriate for production; do not infer approval from their existence in the prototype.

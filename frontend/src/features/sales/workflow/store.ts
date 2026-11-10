@@ -1,62 +1,14 @@
 import type { Identity } from '../../auth/live/types.ts'
 import type { ServiceRequestOptions } from '../../../lib/api/client.ts'
-import { MAX_AMOUNT_PAISE, normalizeReference, parseAmount, todayDate, validDate, validateBooking, validatePayment, workflowAccess } from './model.ts'
-import type { BookingValues, DemoBooking, DemoPayment, DemoSalesData, DemoSalesSnapshot, PaymentMethod, PaymentValues } from './types.ts'
+import { parseAmount, todayDate, validateBooking, validatePayment, validateVerification, verificationBlock, workflowAccess } from './model.ts'
+import { actorSnapshot, makeAudit } from './audit.ts'
+import { decodeDemoSales, DemoWorkflowError, storageText as text } from './schema.ts'
+import type { BookingValues, DemoBooking, DemoPayment, DemoSalesData, DemoSalesSnapshot, PaymentMethod, PaymentValues, VerificationValues } from './types.ts'
+export { decodeDemoSales, DemoWorkflowError } from './schema.ts'
 
 export interface DemoStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export class DemoWorkflowError extends Error {}
 export const workflowErrorMessage = (cause: unknown) => cause instanceof DemoWorkflowError ? cause.message : 'The demo action could not be completed. Try again.'
 export const demoStorageKey = (organizationId: string) => 'analytical-crm:demo-sales:v1:' + encodeURIComponent(organizationId)
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const text = (value: unknown, max = 200) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
-const notes = (value: unknown) => typeof value === 'string' && value.length <= 2000
-const amount = (value: unknown) => Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= MAX_AMOUNT_PAISE
-const timestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value))
-function unreadable(): never { throw new DemoWorkflowError('Saved demo data is unavailable or incompatible. It has not been replaced. Retry loading it.') }
-
-/** Treat browser storage as untrusted, including its organization and payment relationships. */
-export function decodeDemoSales(raw: string | null, organizationId: string): DemoSalesData {
-  if (raw === null) return { version: 1, organizationId, bookings: [], payments: [] }
-  let value: unknown
-  try { value = JSON.parse(raw) } catch { return unreadable() }
-  if (!record(value) || value.version !== 1 || value.organizationId !== organizationId
-    || !Array.isArray(value.bookings) || !Array.isArray(value.payments)
-    || value.bookings.length > 10000 || value.payments.length > 10000) return unreadable()
-  const ids = new Set<string>()
-  const bookings: DemoBooking[] = []
-  for (const item of value.bookings) {
-    if (!record(item) || !text(item.id, 128) || ids.has(String(item.id)) || !text(item.customer) || !text(item.title)
-      || !amount(item.amountPaise) || typeof item.date !== 'string' || !validDate(item.date)
-      || !notes(item.notes) || !timestamp(item.createdAt) || !text(item.createdBy, 128)) return unreadable()
-    ids.add(String(item.id))
-    bookings.push(item as DemoBooking)
-  }
-  const payments: DemoPayment[] = []
-  const references = new Set<string>()
-  const totals = new Map<string, number>()
-  for (const item of value.payments) {
-    if (!record(item) || !text(item.id, 128) || ids.has(String(item.id)) || typeof item.bookingId !== 'string'
-      || !bookings.some((booking) => booking.id === item.bookingId) || !amount(item.amountPaise)
-      || !['cash', 'upi', 'online'].includes(String(item.method)) || typeof item.date !== 'string' || !validDate(item.date)
-      || typeof item.reference !== 'string' || !notes(item.notes) || !timestamp(item.createdAt) || !text(item.createdBy, 128)
-      || !['recorded', 'pending-accounts'].includes(String(item.status))) return unreadable()
-    if (item.method === 'cash' ? item.reference !== '' : !text(item.reference, 120)) return unreadable()
-    if (item.status === 'recorded' ? item.submittedAt !== null || item.submittedBy !== null
-      : !timestamp(item.submittedAt) || !text(item.submittedBy, 128)) return unreadable()
-    if (item.method !== 'cash') {
-      const reference = normalizeReference(item.reference)
-      if (references.has(reference)) return unreadable()
-      references.add(reference)
-    }
-    ids.add(String(item.id))
-    const total = (totals.get(item.bookingId) ?? 0) + Number(item.amountPaise)
-    const booking = bookings.find((entry) => entry.id === item.bookingId)
-    if (!booking || !Number.isSafeInteger(total) || total > booking.amountPaise) return unreadable()
-    totals.set(item.bookingId, total)
-    payments.push(item as DemoPayment)
-  }
-  return { version: 1, organizationId, bookings, payments }
-}
 
 type Config = {
   organizationId: string
@@ -86,14 +38,14 @@ export function createDemoSalesStore(config: Config) {
   function reload() {
     try { publish(read()) } catch (cause) { publish(null, workflowErrorMessage(cause)) }
   }
-  function authorize(action: 'create' | 'record' | 'submit') {
+  function authorize(action: 'create' | 'record' | 'submit' | 'verify') {
     const identity = config.getIdentity()
     if (!identity || identity.organization.id !== config.organizationId || !workflowAccess(identity)[action]) {
       throw new DemoWorkflowError('Your current session does not allow this demo action in this organization.')
     }
     return identity
   }
-  function transact<Result>(action: 'create' | 'record' | 'submit', change: (data: DemoSalesData, identity: Identity) => Result, options: ServiceRequestOptions = {}): Promise<Result> {
+  function transact<Result>(action: 'create' | 'record' | 'submit' | 'verify', change: (data: DemoSalesData, identity: Identity) => Result, options: ServiceRequestOptions = {}): Promise<Result> {
     const operation = () => {
       options.signal?.throwIfAborted()
       const identity = authorize(action)
@@ -131,6 +83,7 @@ export function createDemoSalesStore(config: Config) {
         }
         const booking = { id: requestId, ...fields, createdAt: now().toISOString(), createdBy: identity.user.id }
         data.bookings.unshift(booking)
+        data.audit.push(makeAudit('booking-created', booking.id, null, booking.createdAt, actorSnapshot(identity)))
         return booking
       }, options)
     },
@@ -147,8 +100,9 @@ export function createDemoSalesStore(config: Config) {
         const errors = validatePayment(values, data.bookings, data.payments, todayDate(now()))
         if (Object.keys(errors).length) throw new DemoWorkflowError(Object.values(errors)[0])
         const payment: DemoPayment = { id: requestId, ...fields, amountPaise: fields.amountPaise!, method: values.method as PaymentMethod,
-          createdAt: now().toISOString(), createdBy: identity.user.id, status: 'recorded', submittedAt: null, submittedBy: null }
+          createdAt: now().toISOString(), createdBy: identity.user.id, status: 'recorded', submittedAt: null, submittedBy: null, decision: null }
         data.payments.unshift(payment)
+        data.audit.push(makeAudit('payment-recorded', payment.bookingId, payment.id, payment.createdAt, actorSnapshot(identity)))
         return payment
       }, options)
     },
@@ -161,8 +115,26 @@ export function createDemoSalesStore(config: Config) {
           payment.status = 'pending-accounts'
           payment.submittedAt = now().toISOString()
           payment.submittedBy = identity.user.id
+          data.audit.push(makeAudit('payment-submitted', payment.bookingId, payment.id, payment.submittedAt, actorSnapshot(identity)))
         }
         return eligible.length
+      }, options)
+    },
+    decidePayment(paymentId: string, values: VerificationValues, options?: ServiceRequestOptions) {
+      return transact('verify', (data, identity) => {
+        const payment = data.payments.find((item) => item.id === paymentId)
+        if (!payment) throw new DemoWorkflowError('This payment is unavailable in your organization.')
+        const block = verificationBlock(identity, payment)
+        if (block) throw new DemoWorkflowError(block)
+        const errors = validateVerification(values)
+        if (Object.keys(errors).length) throw new DemoWorkflowError(Object.values(errors)[0])
+        const at = now().toISOString()
+        if (Date.parse(at) < Date.parse(payment.submittedAt!)) throw new DemoWorkflowError('The decision time is before submission. Check this device’s clock.')
+        const by = actorSnapshot(identity)
+        payment.status = values.outcome
+        payment.decision = { outcome: values.outcome, reason: values.reason.trim(), at, by }
+        data.audit.push(makeAudit(values.outcome === 'verified' ? 'payment-verified' : 'payment-rejected', payment.bookingId, payment.id, at, by, payment.decision.reason))
+        return payment
       }, options)
     },
   }

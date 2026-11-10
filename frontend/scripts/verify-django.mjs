@@ -14,6 +14,9 @@ import { recordValues } from '../src/features/records/fields.ts'
 const backend = fileURLToPath(new URL('../../backend/', import.meta.url))
 const dependencies = fileURLToPath(new URL('../node_modules/.cache/django-contract-env/', import.meta.url))
 const pythonPath = [backend, ...(existsSync(dependencies) ? [dependencies] : []), process.env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':')
+// Explicit opt-in, disposable users for checking peer review in a browser. Never used by the app.
+const accountsQa = process.argv.includes('--accounts-qa') && process.argv.includes('--serve')
+const qa = accountsQa ? { password: randomUUID() + '-Aa9!', sales: randomUUID() + '@example.test', accounts: randomUUID() + '@example.test', ceo: randomUUID() + '@example.test', otherCeo: randomUUID() + '@example.test' } : null
 const python = [
   'import json, django',
   'from django.conf import settings',
@@ -23,6 +26,24 @@ const python = [
   'django.setup()',
   'from django.core.management import call_command',
   "call_command('migrate', verbosity=0, interactive=False)",
+  ...(accountsQa ? [
+    'import os',
+    'from datetime import timedelta',
+    'from django.utils import timezone',
+    'from apps.accounts.models import User',
+    'from apps.organizations.models import Organization, Membership',
+    'from apps.licensing.models import Plan, License',
+    "qa_org = Organization.objects.create(name='Accounts review QA', slug='isolated-accounts-qa')",
+    "qa_plan = Plan.objects.create(code='isolated-accounts-qa', name='Isolated QA', modules=['crm'])",
+    "License.objects.create(organization=qa_org, plan=qa_plan, starts_on=timezone.localdate(), valid_until=timezone.localdate() + timedelta(days=1))",
+    "for role in ['sales', 'accounts', 'ceo']:",
+    "    user = User.objects.create_user(email=os.environ['CRM_QA_' + role.upper()], password=os.environ['CRM_QA_PASSWORD'], full_name='QA ' + role.title())",
+    '    Membership.objects.create(organization=qa_org, user=user, role=role)',
+    "other_org = Organization.objects.create(name='Isolated other CEO workspace', slug='isolated-other-ceo-qa')",
+    "License.objects.create(organization=other_org, plan=qa_plan, starts_on=timezone.localdate(), valid_until=timezone.localdate() + timedelta(days=1))",
+    "other_ceo = User.objects.create_user(email=os.environ['CRM_QA_OTHER_CEO'], password=os.environ['CRM_QA_PASSWORD'], full_name='QA Other CEO')",
+    "Membership.objects.create(organization=other_org, user=other_ceo, role='ceo')",
+  ] : []),
   'from django.core.wsgi import get_wsgi_application',
   'from wsgiref.simple_server import make_server',
   "server = make_server('127.0.0.1', 0, get_wsgi_application())",
@@ -31,6 +52,7 @@ const python = [
 ].join('\n')
 const server = spawn(process.env.CRM_PYTHON ?? 'python', ['-B', '-c', python], {
   cwd: backend, windowsHide: true, env: { ...process.env, PYTHONPATH: pythonPath,
+    ...(qa ? { CRM_QA_PASSWORD: qa.password, CRM_QA_SALES: qa.sales, CRM_QA_ACCOUNTS: qa.accounts, CRM_QA_CEO: qa.ceo, CRM_QA_OTHER_CEO: qa.otherCeo } : {}),
     PYTHONDONTWRITEBYTECODE: '1', DJANGO_SETTINGS_MODULE: 'config.settings.test' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
@@ -88,6 +110,7 @@ try {
   console.log('Passed real Django HTTP contracts: registration, login, /me, refresh rotation, customer/lead list/create/edit, lead status filter and tenant isolation.')
   if (process.argv.includes('--serve')) {
     console.log('Isolated browser-check backend: ' + origin + ' (database disappears when stopped)')
+    if (qa) console.log('Disposable Accounts browser-check users: ' + JSON.stringify(qa))
     await new Promise(() => {})
   }
 } finally {

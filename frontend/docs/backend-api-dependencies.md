@@ -8,6 +8,12 @@ Organization + CEO registration, login/organization selection, rotating JWT refr
 
 ## CEO dashboard
 
+Sprint 2 Phase 4 adds a CEO-only overview at `/live/dashboard` from the existing organization-scoped **browser demo store**. It is separate from the live Django customer/lead counts and from `/dashboard`'s static Streamlit sample. The current frontend read gate requires role `ceo`, deal read and payment read access; this is a conservative demo policy, not a new server entitlement.
+
+Sarvesh: confirm the production aggregate/read contract for booking count/value, submitted/pending/verified/rejected receipts, verified amount, outstanding balances and recent workflow activity. Supply examples, actual routes/methods, response envelopes, pagination, money/currency encoding, date/time-zone semantics, freshness/source metadata and errors. No financial API route or wire format is assumed by this implementation.
+
+Enforce organization isolation, CEO/resource permissions, independent verification, allowed transitions, atomic decisions and idempotency on the server. Agree whether users without record access may receive aggregates. Specify booking/payment identifiers and permitted detail links, audit-event ordering/pagination, reviewer metadata visibility, reversals/corrections and replacement-receipt rules. Cross-device persistence and authoritative activity remain unavailable; local demo records must never upload automatically.
+
 Confirm the actual HTTP method/path, workspace and company scoping, vertical-filter parameter names, supported reporting-period filters, and response envelope. No endpoint constants have been added.
 
 The current frontend service accepts workspace/company IDs and an optional vertical ID. Its normalized result contains company identity, role (`ceo`), currency, reporting period, source/validation metadata, filter options, vertical rows, totals, observations and reporting coverage. These names describe the frontend model; the backend can use a different wire format that an adapter explicitly maps.
@@ -51,7 +57,7 @@ The client supports JSON/multipart bodies, cancellation, timeouts and explicit r
 
 ## Remaining modules and password policy
 
-Sprint 2's booking creation, payment recording and Accounts submission now work as a browser-only localStorage demo. Production still needs confirmed booking/customer relationships, currency and monetary representation, payment receipts/references, idempotency, partial-payment rules, submission/verification/rejection states, actor/audit data, server authorization and durable cross-device queue APIs. Current client permissions map Sales demo writes to existing deal permissions; they are not a proposed production payment permission policy. No payment-provider integration exists.
+Sprint 2's booking creation, payment recording, Accounts verification and CEO workflow visibility work as a browser-only localStorage demo. Production still needs confirmed booking/customer relationships, currency and monetary representation, payment receipts/references, idempotency, partial-payment rules, submission/verification/rejection states, actor/audit data, server authorization and durable cross-device queue APIs. Current client permissions map Sales demo writes to existing deal permissions; they are not a proposed production payment permission policy. No payment-provider integration exists.
 
 Finance, operations, billing/licensing management, notifications, reports and automation have no registered application routes yet. User/assignment options and organization administration also need APIs.
 
