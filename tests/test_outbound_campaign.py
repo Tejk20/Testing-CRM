@@ -2,10 +2,12 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import outbound_campaign
+from engine.automation_ledger import PROCESSING_LEASE
 from outbound_campaign import CampaignConfigurationError
 
 
@@ -43,6 +45,17 @@ class OutboundCampaignTests(unittest.TestCase):
             return conn.execute(
                 "SELECT email_sent_status FROM existing_customers WHERE customer_id = 1"
             ).fetchone()[0]
+
+    def operation(self):
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            return conn.execute(
+                """
+                SELECT operation_key, template_key, state, attempt_count, delivery_id,
+                       last_error_code
+                FROM automation_operations
+                WHERE operation_key = 'outbound-customer-1'
+                """
+            ).fetchone()
 
     def confirmed_response(self):
         response = Mock(status_code=200, text="")
@@ -132,6 +145,256 @@ class OutboundCampaignTests(unittest.TestCase):
 
         self.assertEqual((result.processed, result.sent, result.failed), (1, 0, 1))
         self.assertEqual(self.status(), "Pending")
+
+    def test_final_ack_requires_a_delivery_identifier(self):
+        response = Mock(status_code=200, text="")
+        response.json.return_value = {
+            "status": "sent",
+            "idempotency_key": "outbound-customer-1",
+        }
+        with patch.object(outbound_campaign.requests, "post", return_value=response):
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        self.assertEqual((result.processed, result.sent, result.failed), (1, 0, 1))
+        self.assertEqual(self.status(), "Pending")
+        self.assertEqual(self.operation()[2], "failed")
+        self.assertEqual(self.operation()[5], "missing_delivery_id")
+
+    def test_provider_acceptance_is_not_resent_while_waiting_for_confirmation(self):
+        accepted = Mock(status_code=200, text="")
+        accepted.json.return_value = {
+            "status": "accepted",
+            "idempotency_key": "outbound-customer-1",
+        }
+        with patch.object(outbound_campaign.requests, "post", return_value=accepted) as post:
+            first = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+            second = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        self.assertEqual((first.sent, first.awaiting_confirmation, first.failed), (0, 1, 0))
+        self.assertEqual((second.sent, second.awaiting_confirmation, second.failed), (0, 1, 0))
+        self.assertIn("final delivery confirmation", first.notices[0])
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(self.status(), "Pending")
+        self.assertEqual(self.operation()[2], "provider_accepted")
+
+    def test_queued_response_is_not_automatically_resent(self):
+        queued = Mock(status_code=200, text="")
+        queued.json.return_value = {
+            "status": "queued",
+            "idempotency_key": "outbound-customer-1",
+        }
+        with patch.object(outbound_campaign.requests, "post", return_value=queued) as post:
+            first = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+            second = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        self.assertEqual((first.awaiting_confirmation, first.failed), (1, 0))
+        self.assertEqual((second.awaiting_confirmation, second.failed), (1, 0))
+        self.assertEqual(post.call_count, 1)
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            state, awaiting_confirmation = conn.execute(
+                """
+                SELECT state, awaiting_confirmation
+                FROM automation_operations
+                WHERE operation_key = 'outbound-customer-1'
+                """
+            ).fetchone()
+        self.assertEqual((state, awaiting_confirmation), ("queued", 1))
+
+    def test_confirmed_operation_reconciles_pending_customer_without_posting_again(self):
+        with patch.object(
+            outbound_campaign.requests,
+            "post",
+            return_value=self.confirmed_response(),
+        ):
+            outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute(
+                "UPDATE existing_customers SET email_sent_status = 'Pending' WHERE customer_id = 1"
+            )
+
+        with patch.object(outbound_campaign.requests, "post") as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        post.assert_not_called()
+        self.assertEqual((result.processed, result.sent, result.failed), (1, 1, 0))
+        self.assertEqual(self.status(), "Sent")
+
+    def test_ledger_does_not_store_customer_payload_or_webhook_url(self):
+        with patch.object(
+            outbound_campaign.requests,
+            "post",
+            return_value=self.confirmed_response(),
+        ):
+            outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            operation_columns = [
+                row[1] for row in conn.execute("PRAGMA table_info(automation_operations)")
+            ]
+            event_columns = [
+                row[1] for row in conn.execute("PRAGMA table_info(automation_execution_events)")
+            ]
+            rows = conn.execute("SELECT * FROM automation_operations").fetchall()
+            rows += conn.execute("SELECT * FROM automation_execution_events").fetchall()
+        serialized_rows = repr(rows)
+
+        self.assertNotIn("email", operation_columns + event_columns)
+        self.assertNotIn("webhook", operation_columns + event_columns)
+        self.assertNotIn("Ada", serialized_rows)
+        self.assertNotIn("ada@example.test", serialized_rows)
+        self.assertNotIn("https://make.example.test", serialized_rows)
+
+    def test_existing_ledger_schema_gains_confirmation_flag_without_data_reset(self):
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute(
+                """
+                CREATE TABLE automation_operations (
+                    operation_key TEXT PRIMARY KEY,
+                    workflow_name TEXT NOT NULL,
+                    template_key TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    delivery_id TEXT,
+                    last_error_code TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO automation_operations (
+                    operation_key, workflow_name, template_key, state, attempt_count,
+                    created_at, updated_at
+                ) VALUES ('existing-operation', 'outbound_campaign', 'travel_reengagement_v1',
+                          'failed', 1, '2026-11-12T00:00:00+00:00',
+                          '2026-11-12T00:00:00+00:00')
+                """
+            )
+            outbound_campaign.ensure_automation_ledger(conn.cursor())
+
+            columns = [row[1] for row in conn.execute("PRAGMA table_info(automation_operations)")]
+            migrated_row = conn.execute(
+                """
+                SELECT operation_key, state, awaiting_confirmation
+                FROM automation_operations
+                WHERE operation_key = 'existing-operation'
+                """
+            ).fetchone()
+
+        self.assertIn("awaiting_confirmation", columns)
+        self.assertEqual(migrated_row, ("existing-operation", "failed", 0))
+
+    def test_active_operation_is_not_dispatched_twice(self):
+        now = datetime.now(UTC).isoformat()
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            cursor = conn.cursor()
+            outbound_campaign.ensure_automation_ledger(cursor)
+            cursor.execute(
+                """
+                INSERT INTO automation_operations (
+                    operation_key, workflow_name, template_key, state, attempt_count,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "outbound-customer-1",
+                    "outbound_campaign",
+                    "travel_reengagement_v1",
+                    "processing",
+                    1,
+                    now,
+                    now,
+                ),
+            )
+
+        with patch.object(outbound_campaign.requests, "post") as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        post.assert_not_called()
+        self.assertEqual((result.processed, result.sent, result.processing, result.failed), (1, 0, 1, 0))
+        self.assertIn("already processing", result.notices[0])
+
+    def test_stale_processing_operation_is_reclaimed_with_the_same_key(self):
+        stale = (datetime.now(UTC) - PROCESSING_LEASE - timedelta(seconds=1)).isoformat()
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            cursor = conn.cursor()
+            outbound_campaign.ensure_automation_ledger(cursor)
+            cursor.execute(
+                """
+                INSERT INTO automation_operations (
+                    operation_key, workflow_name, template_key, state, attempt_count,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "outbound-customer-1",
+                    "outbound_campaign",
+                    "travel_reengagement_v1",
+                    "processing",
+                    1,
+                    stale,
+                    stale,
+                ),
+            )
+
+        with patch.object(
+            outbound_campaign.requests,
+            "post",
+            return_value=self.confirmed_response(),
+        ) as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        post.assert_called_once()
+        self.assertEqual((result.processed, result.sent, result.failed), (1, 1, 0))
+        self.assertEqual(self.operation()[3], 2)
+
+    def test_failed_operation_reuses_the_persisted_operation_key_on_later_launch(self):
+        failed = Mock(status_code=500, text="")
+        with (
+            patch.object(outbound_campaign.requests, "post", return_value=failed),
+            patch.object(outbound_campaign.time, "sleep"),
+        ):
+            outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+        self.assertEqual(self.operation()[2], "failed")
+
+        with patch.object(
+            outbound_campaign.requests,
+            "post",
+            return_value=self.confirmed_response(),
+        ) as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url="https://make.example.test/webhook",
+            )
+
+        self.assertEqual((result.processed, result.sent, result.failed), (1, 1, 0))
+        self.assertEqual(
+            post.call_args.kwargs["json"]["automation"]["idempotency_key"],
+            self.operation()[0],
+        )
+        self.assertEqual(self.operation()[3], 2)
 
     def test_transient_timeout_retries_with_stable_idempotency_key(self):
         response = self.confirmed_response()

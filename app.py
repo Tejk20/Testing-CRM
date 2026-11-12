@@ -823,7 +823,8 @@ elif page == "Customer & New Business":
     with st.expander("Automated Outbound Marketing Campaigns", expanded=False):
         st.write(
             "Send pending customers through the configured Make.com workflow. "
-            "A customer is marked Sent only when Make returns a matching delivery confirmation."
+            "A customer is marked Sent only after Make returns a final `sent` or `delivered` "
+            "confirmation with the matching operation key and delivery ID."
         )
         template_key = st.selectbox(
             "Personalization template",
@@ -835,7 +836,8 @@ elif page == "Customer & New Business":
             st.markdown(
                 "Set `MAKE_OUTBOUND_WEBHOOK_URL` in Streamlit secrets or as an "
                 "environment variable. Configure the Make scenario to return "
-                "its final response after processing the email."
+                "its final response after processing the email. A queued or provider-accepted "
+                "response keeps the customer Pending and is not automatically resent."
             )
             st.code(
                 'MAKE_OUTBOUND_WEBHOOK_URL = "https://hook.eu1.make.com/your-webhook-id"',
@@ -932,9 +934,14 @@ elif page == "Customer & New Business":
                         else:
                             st.info(
                                 f"Processed {result.processed} customer(s): "
-                                f"{result.sent} confirmed by Make, "
+                                f"{result.sent} final send confirmation(s), "
+                                f"{result.delivered} delivery-confirmed, "
+                                f"{result.awaiting_confirmation} awaiting final confirmation, "
+                                f"{result.processing} already processing, "
                                 f"{result.failed} failed."
                             )
+                            for notice in result.notices:
+                                st.warning(notice)
                             for error in result.errors:
                                 st.error(error)
 

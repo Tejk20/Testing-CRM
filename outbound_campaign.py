@@ -4,9 +4,18 @@ import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import Callable, Iterable, Mapping
 
 import requests
+from engine.automation_ledger import (
+    FINAL_DELIVERY_STATES,
+    NONFINAL_DELIVERY_STATES,
+    claim_outbound_operation,
+    ensure_automation_ledger,
+    record_delivery_state,
+    record_http_attempt,
+    record_transient_failure,
+)
 from engine.email_templates import EMAIL_TEMPLATES, build_llm_context
 
 DB_PATH = str(Path(__file__).resolve().with_name("crm_database.db"))
@@ -20,15 +29,30 @@ logger = logging.getLogger(__name__)
 class CampaignResult:
     processed: int
     sent: int
+    delivered: int
+    awaiting_confirmation: int
+    processing: int
+    notices: tuple[str, ...]
     errors: tuple[str, ...]
 
     @property
     def failed(self) -> int:
-        return self.processed - self.sent
+        return self.processed - self.sent - self.awaiting_confirmation - self.processing
 
 
 class CampaignConfigurationError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class DeliveryAcknowledgement:
+    state: str
+    delivery_id: str | None = None
+    error_code: str | None = None
+
+    @property
+    def confirmed(self) -> bool:
+        return self.state in FINAL_DELIVERY_STATES and self.delivery_id is not None
 
 
 def _ensure_customer_table(cursor: sqlite3.Cursor) -> None:
@@ -100,9 +124,17 @@ def _customer_payload(customer: tuple[object, ...]) -> dict[str, str]:
     }
 
 
-def _post_with_retries(webhook_url: str, payload: dict[str, object]) -> requests.Response:
+def _post_with_retries(
+    webhook_url: str,
+    payload: dict[str, object],
+    *,
+    on_http_attempt: Callable[[int], None] | None = None,
+    on_transient_failure: Callable[[int, str], None] | None = None,
+) -> requests.Response:
     response = None
     for attempt in range(1, MAX_WEBHOOK_ATTEMPTS + 1):
+        if on_http_attempt is not None:
+            on_http_attempt(attempt)
         try:
             response = requests.post(
                 webhook_url,
@@ -112,6 +144,8 @@ def _post_with_retries(webhook_url: str, payload: dict[str, object]) -> requests
         except requests.RequestException as exc:
             if attempt == MAX_WEBHOOK_ATTEMPTS:
                 raise
+            if on_transient_failure is not None:
+                on_transient_failure(attempt, f"request_{type(exc).__name__.casefold()}")
             logger.warning(
                 "Outbound webhook request failed (%s); retry %s/%s",
                 type(exc).__name__,
@@ -123,6 +157,8 @@ def _post_with_retries(webhook_url: str, payload: dict[str, object]) -> requests
                 return response
             if attempt == MAX_WEBHOOK_ATTEMPTS:
                 return response
+            if on_transient_failure is not None:
+                on_transient_failure(attempt, f"http_{response.status_code}")
             logger.warning(
                 "Outbound webhook returned HTTP %s; retry %s/%s",
                 response.status_code,
@@ -137,18 +173,40 @@ def _post_with_retries(webhook_url: str, payload: dict[str, object]) -> requests
     return response
 
 
-def _is_confirmed_send(response: requests.Response, idempotency_key: str) -> bool:
+def _classify_delivery_response(
+    response: requests.Response,
+    idempotency_key: str,
+) -> DeliveryAcknowledgement:
     if response.status_code != 200:
-        return False
+        return DeliveryAcknowledgement("failed", error_code=f"http_{response.status_code}")
     try:
         result = response.json()
     except ValueError:
-        return False
-    return (
-        isinstance(result, dict)
-        and result.get("status") in {"sent", "delivered"}
-        and result.get("idempotency_key") == idempotency_key
-    )
+        return DeliveryAcknowledgement("failed", error_code="invalid_json_ack")
+    if not isinstance(result, dict):
+        return DeliveryAcknowledgement("failed", error_code="invalid_ack_shape")
+
+    response_key = result.get("idempotency_key")
+    if not isinstance(response_key, str) or response_key != idempotency_key:
+        return DeliveryAcknowledgement("failed", error_code="correlation_mismatch")
+
+    raw_status = result.get("status")
+    if not isinstance(raw_status, str):
+        return DeliveryAcknowledgement("failed", error_code="missing_delivery_status")
+    status = raw_status.strip().casefold().replace("-", "_").replace(" ", "_")
+    if status == "accepted":
+        status = "provider_accepted"
+
+    if status in FINAL_DELIVERY_STATES:
+        delivery_id = result.get("delivery_id")
+        if not isinstance(delivery_id, str) or not delivery_id.strip():
+            return DeliveryAcknowledgement("failed", error_code="missing_delivery_id")
+        return DeliveryAcknowledgement(status, delivery_id=delivery_id.strip())
+    if status in NONFINAL_DELIVERY_STATES:
+        return DeliveryAcknowledgement(status, error_code="awaiting_delivery_confirmation")
+    if status in {"failed", "error"}:
+        return DeliveryAcknowledgement("failed", error_code="make_reported_failure")
+    return DeliveryAcknowledgement("failed", error_code="invalid_delivery_status")
 
 
 def trigger_outbound_campaign(
@@ -169,6 +227,8 @@ def trigger_outbound_campaign(
     with closing(sqlite3.connect(DB_PATH)) as conn:
         cursor = conn.cursor()
         _ensure_customer_table(cursor)
+        ensure_automation_ledger(cursor)
+        conn.commit()
         cursor.execute("""
             SELECT customer_id, name, email, preferred_destination,
                    last_booking_date, loyalty_tier, interests
@@ -179,6 +239,10 @@ def trigger_outbound_campaign(
         customers = cursor.fetchall()
 
         sent = 0
+        delivered = 0
+        awaiting_confirmation = 0
+        processing = 0
+        notices: list[str] = []
         errors: list[str] = []
 
         for customer in customers:
@@ -191,6 +255,58 @@ def trigger_outbound_campaign(
                 continue
 
             idempotency_key = f"outbound-customer-{customer_id}"
+            claim = claim_outbound_operation(
+                conn,
+                operation_key=idempotency_key,
+                template_key=template_key,
+            )
+            if claim.reconcile_customer:
+                cursor.execute(
+                    """
+                    UPDATE existing_customers
+                    SET email_sent_status = 'Sent'
+                    WHERE customer_id = ? AND email_sent_status = 'Pending'
+                    """,
+                    (customer_id,),
+                )
+                conn.commit()
+                if cursor.rowcount == 1:
+                    sent += 1
+                    if claim.state == "delivered":
+                        delivered += 1
+                    logger.info(
+                        "Reconciled confirmed outbound operation for customer %s",
+                        customer_id,
+                    )
+                continue
+            if not claim.may_dispatch:
+                if claim.reason == "awaiting_delivery_confirmation":
+                    awaiting_confirmation += 1
+                    error = (
+                        f"Customer {customer_id}: Make previously accepted the operation, "
+                        "but final delivery confirmation is still pending."
+                    )
+                elif claim.reason == "already_processing":
+                    processing += 1
+                    error = (
+                        f"Customer {customer_id}: an outbound operation is already processing."
+                    )
+                else:
+                    error = (
+                        f"Customer {customer_id}: existing outbound operation cannot be "
+                        "reused with this template."
+                    )
+                if claim.reason in {
+                    "awaiting_delivery_confirmation",
+                    "already_processing",
+                }:
+                    logger.info("%s", error)
+                    notices.append(error)
+                else:
+                    logger.warning("%s", error)
+                    errors.append(error)
+                continue
+
             payload: dict[str, object] = {
                 **data,
                 "automation": {
@@ -202,8 +318,30 @@ def trigger_outbound_campaign(
             }
 
             try:
-                response = _post_with_retries(webhook_url, payload)
+                response = _post_with_retries(
+                    webhook_url,
+                    payload,
+                    on_http_attempt=lambda http_attempt: record_http_attempt(
+                        conn,
+                        operation_key=idempotency_key,
+                        operation_attempt=claim.attempt_number,
+                        http_attempt=http_attempt,
+                    ),
+                    on_transient_failure=lambda _http_attempt, error_code: record_transient_failure(
+                        conn,
+                        operation_key=idempotency_key,
+                        operation_attempt=claim.attempt_number,
+                        error_code=error_code,
+                    ),
+                )
             except requests.RequestException as exc:
+                record_delivery_state(
+                    conn,
+                    operation_key=idempotency_key,
+                    operation_attempt=claim.attempt_number,
+                    state="failed",
+                    error_code=f"request_{type(exc).__name__.casefold()}",
+                )
                 error = (
                     f"Customer {customer_id}: Make webhook request failed "
                     f"after {MAX_WEBHOOK_ATTEMPTS} attempts ({type(exc).__name__})."
@@ -212,16 +350,37 @@ def trigger_outbound_campaign(
                 errors.append(error)
                 continue
 
-            if not _is_confirmed_send(response, idempotency_key):
-                if response.status_code == 200:
-                    error = f"Customer {customer_id}: Make did not confirm delivery."
-                else:
+            acknowledgement = _classify_delivery_response(response, idempotency_key)
+            record_delivery_state(
+                conn,
+                operation_key=idempotency_key,
+                operation_attempt=claim.attempt_number,
+                state=acknowledgement.state,
+                delivery_id=acknowledgement.delivery_id,
+                error_code=acknowledgement.error_code,
+            )
+            if not acknowledgement.confirmed:
+                if acknowledgement.state in NONFINAL_DELIVERY_STATES:
+                    awaiting_confirmation += 1
+                    error = (
+                        f"Customer {customer_id}: Make reported "
+                        f"{acknowledgement.state.replace('_', ' ')}; final delivery "
+                        "confirmation is pending."
+                    )
+                elif acknowledgement.error_code and acknowledgement.error_code.startswith("http_"):
                     error = (
                         f"Customer {customer_id}: Make returned HTTP "
-                        f"{response.status_code}; delivery was not confirmed."
+                        f"{acknowledgement.error_code.removeprefix('http_')}; "
+                        "delivery was not confirmed."
                     )
-                logger.error("%s", error)
-                errors.append(error)
+                else:
+                    error = f"Customer {customer_id}: Make did not confirm delivery."
+                if acknowledgement.state in NONFINAL_DELIVERY_STATES:
+                    logger.info("%s", error)
+                    notices.append(error)
+                else:
+                    logger.error("%s", error)
+                    errors.append(error)
                 continue
 
             cursor.execute(
@@ -233,22 +392,43 @@ def trigger_outbound_campaign(
                 (customer_id,),
             )
             conn.commit()
-            if cursor.rowcount == 1:
+            customer_updated = cursor.rowcount == 1
+            if customer_updated:
                 sent += 1
+                if acknowledgement.state == "delivered":
+                    delivered += 1
                 logger.info(
-                    "Outbound campaign delivery confirmed for customer %s",
+                    "Outbound campaign %s confirmation recorded for customer %s",
+                    acknowledgement.state,
                     customer_id,
                 )
             else:
-                error = (
-                    f"Customer {customer_id}: Make accepted the request, "
-                    "but the database row was no longer Pending."
-                )
-                logger.error("%s", error)
-                errors.append(error)
+                current_status = cursor.execute(
+                    "SELECT email_sent_status FROM existing_customers WHERE customer_id = ?",
+                    (customer_id,),
+                ).fetchone()
+                if current_status == ("Sent",):
+                    sent += 1
+                    if acknowledgement.state == "delivered":
+                        delivered += 1
+                    logger.info(
+                        "Outbound campaign confirmation was already reconciled for customer %s",
+                        customer_id,
+                    )
+                else:
+                    error = (
+                        f"Customer {customer_id}: Make confirmed the operation, but the "
+                        "customer row changed before it could be reconciled."
+                    )
+                    logger.error("%s", error)
+                    errors.append(error)
 
     return CampaignResult(
         processed=len(customers),
         sent=sent,
+        delivered=delivered,
+        awaiting_confirmation=awaiting_confirmation,
+        processing=processing,
+        notices=tuple(notices),
         errors=tuple(errors),
     )
