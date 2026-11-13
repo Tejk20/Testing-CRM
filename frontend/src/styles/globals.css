@@ -47,6 +47,20 @@
     outline-offset: 2px;
   }
 
+  /* Native controls, links and semantic tabs share the same interaction cues. */
+  :where(a[href], button, select, summary, [role='button'], [role='tab'], input[type='button'], input[type='submit'], input[type='reset'], input[type='checkbox'], input[type='radio']):not(:disabled):not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  :where(button, select, input, textarea):disabled,
+  :where([aria-disabled='true']) {
+    cursor: not-allowed;
+  }
+
+  :where(input[type='file']:not(:disabled))::file-selector-button {
+    cursor: pointer;
+  }
+
   .module-scroll {
     scrollbar-width: none;
   }

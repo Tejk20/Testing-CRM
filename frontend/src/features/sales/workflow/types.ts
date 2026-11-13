@@ -1,4 +1,5 @@
 import type { Identity } from '../../auth/live/types.ts'
+import type { DemoInvoice } from '../../finance/invoices/types.ts'
 
 export type PaymentMethod = 'cash' | 'upi' | 'online'
 export type PaymentStatus = 'recorded' | 'pending-accounts' | 'verified' | 'rejected'
@@ -20,12 +21,13 @@ export type DemoAuditEvent = {
   reason: string | null
   legacy: boolean
 }
-export type BookingValues = { customer: string; title: string; amount: string; date: string; notes: string }
+export type BookingValues = { customer: string; customerId?: string | null; title: string; amount: string; date: string; notes: string }
 export type PaymentValues = { bookingId: string; amount: string; method: string; date: string; reference: string; notes: string }
 
 export type DemoBooking = {
   id: string
   customer: string
+  customerId?: string | null
   title: string
   amountPaise: number
   date: string
@@ -49,11 +51,12 @@ export type DemoPayment = {
   decision: VerificationDecision | null
 }
 export type DemoSalesData = {
-  version: 2
+  version: 3
   organizationId: string
   bookings: DemoBooking[]
   payments: DemoPayment[]
   audit: DemoAuditEvent[]
+  invoices: DemoInvoice[]
 }
 export type DemoSalesSnapshot = {
   data: DemoSalesData | null

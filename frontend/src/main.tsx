@@ -5,6 +5,7 @@ import '@fontsource/dm-sans/latin-700.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '@/App.tsx'
+import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary.tsx'
 import '@/styles/globals.css'
 
 const root = document.getElementById('root')
@@ -15,6 +16,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ScreenErrorBoundary><App /></ScreenErrorBoundary>
   </StrictMode>,
 )

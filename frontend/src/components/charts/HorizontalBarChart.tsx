@@ -6,16 +6,18 @@ type HorizontalBarChartProps = {
   formatValue: (value: number | null) => string
   tone?: 'accent' | 'positive'
   unitLabel?: string
+  valueLabel?: string
+  chronological?: boolean
 }
 
 /** Semantic labels carry the values; decorative bars share one linear scale. */
-export function HorizontalBarChart({ label, data, formatValue, tone = 'accent', unitLabel = 'INR' }: HorizontalBarChartProps) {
+export function HorizontalBarChart({ label, data, formatValue, tone = 'accent', unitLabel = 'INR', valueLabel = 'Amounts', chronological = false }: HorizontalBarChartProps) {
   const knownValues = data.flatMap((row) => row.value !== null && Number.isFinite(row.value) ? [row.value] : [])
   const minimum = Math.min(0, ...knownValues)
   const maximum = Math.max(0, ...knownValues)
   const range = maximum - minimum || 1
   const zero = (-minimum / range) * 100
-  const ordered = [...data].sort((a, b) => {
+  const ordered = chronological ? [...data] : [...data].sort((a, b) => {
     if (a.value === null) return b.value === null ? 0 : 1
     if (b.value === null) return -1
     return b.value - a.value
@@ -42,7 +44,7 @@ export function HorizontalBarChart({ label, data, formatValue, tone = 'accent', 
           )
         })}
       </ul>
-      <figcaption className="mt-4 text-xs leading-5 text-muted">Amounts in {unitLabel}. Bars share a linear scale within this chart.</figcaption>
+      <figcaption className="mt-4 text-xs leading-5 text-muted">{valueLabel} in {unitLabel}. Bars share a linear scale within this chart.</figcaption>
     </figure>
   )
 }

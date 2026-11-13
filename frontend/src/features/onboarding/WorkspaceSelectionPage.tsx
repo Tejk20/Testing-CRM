@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge.tsx'
 import { demoWorkspace } from '@/config/workspace.ts'
 import { PageFrame } from '@/layouts/PageFrame.tsx'
 import { previewErrorMessage } from '@/lib/forms/validation.ts'
+import { throwIfAborted } from '@/lib/browser/abort.ts'
 import { demoOrganizationService } from './services/demoOrganizationService.ts'
 import type { OrganizationPreviewService, WorkspacePreview } from './types.ts'
 import { useOnboardingDraft } from './useOnboardingDraft.ts'
@@ -20,7 +21,7 @@ export function WorkspaceSelectionPage({ service = demoOrganizationService }: { 
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.resolve().then(() => { controller.signal.throwIfAborted(); return service.listWorkspaces({ signal: controller.signal }) })
+    Promise.resolve().then(() => { throwIfAborted(controller.signal); return service.listWorkspaces({ signal: controller.signal }) })
       .then((workspaces) => { if (!controller.signal.aborted) setSnapshot({ service, attempt, workspaces, error: null }) })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setSnapshot({ service, attempt, workspaces: [], error: previewErrorMessage(cause) }) })
     return () => controller.abort()

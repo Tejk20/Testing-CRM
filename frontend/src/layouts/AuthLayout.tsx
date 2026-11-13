@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router'
 import { Info } from 'lucide-react'
 import { SkipLink } from '@/components/SkipLink.tsx'
 import { Badge } from '@/components/ui/Badge.tsx'
+import { RouteErrorBoundary } from '@/components/RouteErrorBoundary.tsx'
 import { env } from '@/config/env.ts'
 import type { OrganizationDraft } from '@/features/onboarding/types.ts'
 
@@ -55,7 +56,7 @@ export function AuthLayout({ live = false }: { live?: boolean }) {
             <p>{live ? <><strong className="font-semibold text-ink">Live API mode.</strong> Requests use {env.apiBaseUrl || 'an unconfigured API origin'}. {env.apiBaseUrl ? 'Registration creates real backend records.' : 'Set VITE_API_BASE_URL to your Django origin and restart Vite.'}</> : <><strong className="font-semibold text-ink">UI preview only.</strong> Use sample details. No account, authenticated session or email is created.</>}</p>
           </div>
           <div className="rounded-lg border border-line bg-paper p-5 sm:p-8">
-            <Outlet context={{ draft, setDraft }} />
+            <RouteErrorBoundary><Outlet context={{ draft, setDraft }} /></RouteErrorBoundary>
           </div>
           <p className="text-xs leading-5 text-muted">{live ? 'Tokens stay in memory and are cleared on reload or local sign-out. Backend permissions and licensing apply.' : 'The SunRaj demo remains available without sign-in. These screens do not grant workspace permissions.'}</p>
           <Link to={live ? '/login' : '/connect/login'} className="inline-block text-xs font-medium underline underline-offset-4">{live ? 'Use account UI preview instead' : 'Connect to Django instead'}</Link>

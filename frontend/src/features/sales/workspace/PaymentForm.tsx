@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { SelectField, TextAreaField, TextField } from '@/components/forms/FormField.tsx'
 import { FormNotice } from '@/components/forms/FormNotice.tsx'
 import { SubmitButton } from '@/components/forms/SubmitButton.tsx'
 import { SectionCard } from '@/components/ui/SectionCard.tsx'
 import { usePreviewForm } from '@/hooks/usePreviewForm.ts'
+import { useRecordId } from '@/hooks/useRecordId.ts'
 import { formatCurrency } from '@/lib/format.ts'
 import { useDemoSales } from '../workflow/context.ts'
 import { bookingReference, bookingSummary, paymentLabels, todayDate, validatePayment } from '../workflow/model.ts'
@@ -12,13 +12,13 @@ import type { DemoPayment } from '../workflow/types.ts'
 
 export function PaymentForm({ bookingId, onSaved, onCancel }: { bookingId: string; onSaved: (payment: DemoPayment) => void; onCancel: () => void }) {
   const { store, data } = useDemoSales()
-  const [requestId] = useState(() => crypto.randomUUID())
+  const requestId = useRecordId()
   const bookings = data?.bookings ?? []
   const payments = data?.payments ?? []
   const form = usePreviewForm({
     initialValues: { bookingId, amount: '', method: 'cash', date: todayDate(), reference: '', notes: '' },
     validate: (values) => validatePayment(values, bookings, payments),
-    submit: (values, options) => store.recordPayment(values, requestId, options),
+    submit: (values, options) => store.recordPayment(values, requestId(), options),
     onSuccess: onSaved, getErrorMessage: workflowErrorMessage,
   })
   const selected = bookings.find((booking) => booking.id === form.values.bookingId)

@@ -1,5 +1,7 @@
 import { MAX_AMOUNT_PAISE, normalizeReference, validDate } from './model.ts'
 import { expectedAudit } from './audit.ts'
+import { isUuid } from '../../records/service.ts'
+import { decodeInvoices } from '../../finance/invoices/schema.ts'
 import type { DemoActor, DemoAuditEvent, DemoBooking, DemoPayment, DemoSalesData } from './types.ts'
 
 export class DemoWorkflowError extends Error {}
@@ -13,12 +15,12 @@ const actor = (value: unknown): value is DemoActor => record(value) && storageTe
   && (value.role === null || ['ceo', 'admin', 'sales', 'accounts', 'operations'].includes(String(value.role)))
 function unreadable(): never { throw new DemoWorkflowError('Saved demo data is unavailable or incompatible. It has not been replaced. Retry loading it.') }
 
-/** Accept Phase 2 records without silently writing or deleting them during read. */
+/** Upgrade older snapshots in memory only; the next successful mutation persists version 3. */
 export function decodeDemoSales(raw: string | null, organizationId: string): DemoSalesData {
-  if (raw === null) return { version: 2, organizationId, bookings: [], payments: [], audit: [] }
+  if (raw === null) return { version: 3, organizationId, bookings: [], payments: [], audit: [], invoices: [] }
   let value: unknown
   try { value = JSON.parse(raw) } catch { return unreadable() }
-  if (!record(value) || ![1, 2].includes(Number(value.version)) || typeof value.version !== 'number' || value.organizationId !== organizationId
+  if (!record(value) || ![1, 2, 3].includes(Number(value.version)) || typeof value.version !== 'number' || value.organizationId !== organizationId
     || !Array.isArray(value.bookings) || !Array.isArray(value.payments)
     || value.bookings.length > 10000 || value.payments.length > 10000) return unreadable()
   const legacy = value.version === 1
@@ -29,8 +31,9 @@ export function decodeDemoSales(raw: string | null, organizationId: string): Dem
     if (!record(item) || !storageText(item.id, 128) || ids.has(String(item.id)) || !storageText(item.customer) || !storageText(item.title)
       || !amount(item.amountPaise) || typeof item.date !== 'string' || !validDate(item.date)
       || !notes(item.notes) || !timestamp(item.createdAt) || !storageText(item.createdBy, 128)) return unreadable()
+    if (item.customerId != null && (typeof item.customerId !== 'string' || !isUuid(item.customerId))) return unreadable()
     ids.add(String(item.id))
-    const booking = item as DemoBooking
+    const booking = { ...item, customerId: item.customerId ?? null } as DemoBooking
     bookings.push(booking)
     bookingMap.set(booking.id, booking)
   }
@@ -72,7 +75,11 @@ export function decodeDemoSales(raw: string | null, organizationId: string): Dem
     }
     payments.push({ ...item, decision: legacy ? null : item.decision } as DemoPayment)
   }
-  const data: DemoSalesData = { version: 2, organizationId, bookings, payments, audit: [] }
+  const data: DemoSalesData = { version: 3, organizationId, bookings, payments, audit: [], invoices: [] }
+  try {
+    if (value.version === 3) data.invoices = decodeInvoices(value.invoices, bookings, ids)
+    else if (value.invoices !== undefined && (!Array.isArray(value.invoices) || value.invoices.length)) return unreadable()
+  } catch { return unreadable() }
   const expected = expectedAudit(data)
   if (legacy) {
     data.audit = expected.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

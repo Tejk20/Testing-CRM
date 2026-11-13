@@ -26,7 +26,7 @@ const fieldLabels: Record<string, string> = {
   email: 'Email', password: 'Password', full_name: 'Full name', organization_name: 'Organization',
   name: 'Name', phone: 'Phone', company_name: 'Company', gst_number: 'GST number',
   address: 'Address', notes: 'Notes', source: 'Source', status: 'Status',
-  estimated_value: 'Estimated value', non_field_errors: 'Details',
+  estimated_value: 'Estimated value', customer: 'Customer', assigned_to: 'Assignee', non_field_errors: 'Details',
 }
 
 export class DjangoApiError extends ApiError {

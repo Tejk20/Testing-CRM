@@ -13,6 +13,7 @@ Inspected backend/config/{urls.py,api_v1.py,settings/base.py,settings/local.py};
 | POST /api/v1/auth/refresh/ | refresh | access and rotated refresh |
 | GET /api/v1/auth/me/ | Authorization: Bearer access | user {id,email,full_name}, organization {id,name}, role, permissions |
 | GET /api/v1/customers/ | page, page_size | count, next, previous, results |
+| GET /api/v1/customers/{id}/ | authenticated tenant context | customer details; wrong/missing tenant record returns unavailable |
 | POST /api/v1/customers/ | customer serializer fields | created customer; 201 |
 | PATCH /api/v1/customers/{id}/ | changed customer fields | updated customer |
 | GET /api/v1/leads/ | page, page_size, optional status | paginated leads |
@@ -21,9 +22,9 @@ Inspected backend/config/{urls.py,api_v1.py,settings/base.py,settings/local.py};
 
 Customer: id, name, email, phone, company_name, gst_number, address, notes, created_at, updated_at.
 
-Lead: id, name, email, phone, source, status, estimated_value (decimal string), assigned_to/customer (nullable UUIDs), created_at, updated_at. Status values: new, contacted, qualified, won, lost. The UI omits relation editing and preserves existing relations on PATCH.
+Lead: id, name, email, phone, source, status, estimated_value (decimal string), assigned_to/customer (nullable UUIDs), created_at, updated_at. Status values: new, contacted, qualified, won, lost. The UI supports customer selection through existing list/retrieve APIs and self/unassignment. Existing other assignees are retained; arbitrary employee choices require an organization-user API. Unchanged relations are omitted from PATCH, while explicit clearing sends null. Malformed UUIDs are rejected before requesting a mutation; Django remains authoritative for related-object tenancy.
 
-DRF also provides retrieve, PUT and DELETE for these viewsets; they are not connected in the UI. No dashboard, ingestion, recovery, organization-list or logout routes exist.
+DRF also provides lead retrieve, PUT and DELETE for these viewsets; these remain unconnected in the UI. Customer retrieve is connected by Phase 1. No dashboard, ingestion, recovery, organization-list or logout routes exist.
 
 Errors: {success:false,error:{code,message,details,request_id}}. Known codes and bounded known serializer-field feedback are displayed; arbitrary diagnostics remain generic.
 
@@ -35,7 +36,7 @@ TenantJWTAuthentication re-checks membership/organization status on every reques
 - /login, /register, /forgot-password, /onboarding and /workspaces remain UI previews.
 - /connect/login and /connect/register send real requests when submitted.
 - /live/* requires a verified in-memory session; navigation stays within that prefix.
-- /live/dashboard shows a CEO-only browser-demo workflow overview, separately labelled from live Django lead/customer counts. It never substitutes SunRaj sample figures for the live tenant. Non-CEO roles keep their permitted organization landing page.
+- /live/dashboard shows a CEO-only browser-demo workflow overview, separately labelled from live Django lead/customer counts. It never substitutes SunRaj sample figures for the live tenant. Non-CEO roles redirect to a permitted role home; Admin/Operations pages show connected identity and explicit backend dependencies.
 - API failures never fall back to mock records. Configuring an origin alone never enables live mode.
 
 Sprint 2 Phase 3 keeps live customer/lead counts and CRUD separate from an organization-scoped localStorage workflow at /live/sales. Demo bookings, Cash/UPI/Online receipts, Accounts submissions and review decisions persist across refresh and re-login. /live/finance offers pending/verified/rejected views for payment readers; decisions also require approval permission and an independent reviewer. Sales roles cannot verify, and neither the recorder nor submitter can decide that receipt. Sales displays decisions/reasons and updated balances. Lead CRUD stays at /live/sales/leads. No booking/payment/review endpoints are called. See sprint-2-sales.md for demo rules, Phase 2 record compatibility and pending backend contracts.
@@ -56,7 +57,7 @@ Browser checks against the isolated backend covered registration, customer creat
 
 ## Session boundaries
 
-Tokens stay in memory. Reload requires sign-in. Local sign-out does not revoke issued server JWTs. GET 401 responses may refresh once; mutation requests are never replayed. Failed/uncertain refresh clears the session because rotated refresh tokens cannot safely be retried.
+Tokens stay in memory. Reload requires sign-in. Local sign-out does not revoke issued server JWTs. GET 401 responses may refresh once and must revalidate /me before retrying; mutation requests are never replayed. Failed/uncertain refresh clears the session because rotated refresh tokens cannot safely be retried. Phase 1 also checks access on focus, visibility, each visible minute, manually and after 403. Failed access checks suspend protected views/actions until retry or sign-out. Scope/subject mismatches clear the session, and changed permissions reset protected content. See integration-phase-1-testing.md for the exact manual guide and this phase's frontend-only validation scope; earlier harness results above are historical, not rerun by Phase 1.
 
 Successful registration followed by a failed /me is reported separately so users are not directed to create the organization again. Passwords/tokens never enter storage, URLs, identity snapshots or logs.
 

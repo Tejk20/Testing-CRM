@@ -276,7 +276,7 @@ test('a permitted independent reviewer approves with persisted identity, timesta
   assert.deepEqual(result.decision, { outcome: 'verified', reason: 'Checked evidence.', at: now().toISOString(),
     by: { id: 'accounts-user', name: 'Example Accountant', role: 'accounts' } })
   const restored = createDemoSalesStore(ctx.config).getSnapshot().data
-  assert.equal(restored.version, 2)
+  assert.equal(restored.version, 3)
   assert.equal(restored.payments[0].status, 'verified')
   assert.deepEqual(restored.audit.map((event) => event.action), ['booking-created', 'payment-recorded', 'payment-submitted', 'payment-verified'])
   assert.deepEqual(restored.audit.at(-1), { id: 'audit:payment:payment-verified', bookingId: 'booking', paymentId: 'payment',
@@ -451,7 +451,7 @@ test('Phase 2 data is read without overwriting, then migrated on the next action
   assert.ok(restored.getSnapshot().data.audit.every((event) => event.legacy && event.by.name === null && event.by.role === null))
   assert.equal(restored.getSnapshot().data.payments[0].decision, null)
   await restored.decidePayment('payment', approve)
-  assert.equal(JSON.parse(ctx.storage.getItem(ctx.store.key)).version, 2)
+  assert.equal(JSON.parse(ctx.storage.getItem(ctx.store.key)).version, 3)
   assert.equal(restored.getSnapshot().data.audit.length, 4)
   assert.equal(restored.getSnapshot().data.audit.at(-1).legacy, false)
 })

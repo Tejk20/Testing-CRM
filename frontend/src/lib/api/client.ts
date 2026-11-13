@@ -1,4 +1,5 @@
 import { ApiError } from './errors.ts'
+import { throwIfAborted } from '../browser/abort.ts'
 
 export const DEFAULT_API_TIMEOUT_MS = 15_000
 
@@ -57,7 +58,7 @@ function requestUrl(baseUrl: string, request: ApiRequest): URL {
 export function createApiClient(config: ApiClientConfig): ApiClient {
   return {
     async request(request, decode, { signal } = {}) {
-      signal?.throwIfAborted()
+      throwIfAborted(signal)
       const url = requestUrl(config.baseUrl, request)
       const timeoutMs = request.timeoutMs ?? config.timeoutMs ?? DEFAULT_API_TIMEOUT_MS
       if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
@@ -88,7 +89,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
 
       const controller = new AbortController()
       const cancel = () => controller.abort(signal?.reason)
-      signal?.throwIfAborted()
+      throwIfAborted(signal)
       signal?.addEventListener('abort', cancel, { once: true })
       let timedOut = false
       const timeout = setTimeout(() => {
@@ -104,7 +105,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
           credentials: request.credentials,
           signal: controller.signal,
         })
-        controller.signal.throwIfAborted()
+        throwIfAborted(controller.signal)
         if (!response.ok) {
           let failure = new ApiError('http', 'The API request failed.', { status: response.status })
           if (config.decodeError) {
@@ -114,7 +115,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
               // Non-JSON/unrecognized errors keep the safe generic HTTP classification.
             }
           }
-          controller.signal.throwIfAborted()
+          throwIfAborted(controller.signal)
           throw failure
         }
 
@@ -131,7 +132,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
             throw new ApiError('invalid-response', 'The response is not valid JSON.', { cause })
           }
         }
-        controller.signal.throwIfAborted()
+        throwIfAborted(controller.signal)
         try {
           return decode(payload)
         } catch (cause) {
@@ -139,7 +140,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
           throw new ApiError('invalid-response', 'The response could not be decoded.', { cause })
         }
       } catch (cause) {
-        if (signal?.aborted) throw signal.reason
+        throwIfAborted(signal)
         if (timedOut) throw new ApiError('timeout', 'The API request timed out.', { cause })
         if (cause instanceof ApiError) throw cause
         throw new ApiError('network', 'The API request could not be completed.', { cause })

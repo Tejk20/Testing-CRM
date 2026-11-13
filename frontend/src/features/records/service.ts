@@ -13,6 +13,8 @@ export type Lead = {
   estimated_value: string; assigned_to: string | null; customer: string | null; created_at: string; updated_at: string
 }
 export type BusinessRecord = Customer | Lead
+export type RecordInput = Record<string, string | null>
+type RecordFor<Kind extends ResourceKind> = Kind extends 'customers' ? Customer : Lead
 export const leadStatuses: LeadStatus[] = ['new', 'contacted', 'qualified', 'won', 'lost']
 const customerFields = ['name', 'email', 'phone', 'company_name', 'gst_number', 'address', 'notes'] as const
 const leadFields = ['name', 'email', 'phone', 'source', 'status', 'estimated_value'] as const
@@ -27,24 +29,40 @@ export function decodeRecord(kind: ResourceKind, payload: unknown): BusinessReco
   // The JSON fields have been checked above. Preserve decimal strings and nullable relations.
   return payload as BusinessRecord
 }
-export function createRecordsService(client: ApiClient, kind: ResourceKind) {
+export function createRecordsService<Kind extends ResourceKind>(client: ApiClient, kind: Kind) {
   const path = '/api/v1/' + kind + '/'
-  const decode = (value: unknown) => decodeRecord(kind, value)
-  function body(input: Record<string, string>) {
-    const fields = kind === 'customers' ? customerFields : leadFields
-    return Object.fromEntries(fields.filter((field) => field in input).map((field) => [field, input[field]]))
+  const decode = (value: unknown) => decodeRecord(kind, value) as RecordFor<Kind>
+  function body(input: RecordInput) {
+    const fields = kind === 'customers' ? customerFields : [...leadFields, 'customer', 'assigned_to']
+    return Object.fromEntries(fields.filter((field) => field in input).map((field) => {
+      const value = input[field]
+      if (field === 'customer' || field === 'assigned_to') {
+        if (value !== null && value !== '' && (typeof value !== 'string' || !isUuid(value))) throw new ApiError('invalid-request', 'Choose a valid relationship identifier.')
+        return [field, value || null]
+      }
+      if (typeof value !== 'string') throw new ApiError('invalid-request', 'Record text fields must be strings.')
+      return [field, value]
+    }))
   }
   return {
+    count(status: string = '', options?: ServiceRequestOptions) {
+      return client.request({ path, method: 'GET', query: { page: 1, page_size: 1, status: kind === 'leads' ? status || undefined : undefined } },
+        (payload) => decodeDjangoPage(payload, decode).count, options)
+    },
     list(page: number, status: string, options?: ServiceRequestOptions) {
       return client.request({ path, method: 'GET', query: { page, page_size: 20, status: kind === 'leads' ? status || undefined : undefined } },
         (payload) => decodeDjangoPage(payload, decode), options)
     },
-    create(input: Record<string, string>, options?: ServiceRequestOptions) {
+    retrieve(id: string, options?: ServiceRequestOptions) {
+      return client.request({ path: path + encodeURIComponent(id) + '/', method: 'GET' }, (payload) => decode(unwrapDjango(payload)), options)
+    },
+    create(input: RecordInput, options?: ServiceRequestOptions) {
       return client.request({ path, method: 'POST', json: body(input) }, (payload) => decode(unwrapDjango(payload)), options)
     },
-    update(id: string, input: Record<string, string>, options?: ServiceRequestOptions) {
+    update(id: string, input: RecordInput, options?: ServiceRequestOptions) {
       return client.request({ path: path + encodeURIComponent(id) + '/', method: 'PATCH', json: body(input) },
         (payload) => decode(unwrapDjango(payload)), options)
     },
   }
 }
+export const isUuid = (value: string) => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value)

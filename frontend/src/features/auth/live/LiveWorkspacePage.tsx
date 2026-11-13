@@ -1,15 +1,17 @@
-import { Link } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { SectionCard } from '@/components/ui/SectionCard.tsx'
 import { PageFrame } from '@/layouts/PageFrame.tsx'
 import { LiveCeoDashboard } from '@/features/dashboard/live/LiveCeoDashboard.tsx'
 import { useLiveSession } from './context.ts'
 import { canAccessModule } from './moduleAccess.ts'
 import { hasPermission } from './session.ts'
+import { liveHome } from './navigation.ts'
 
 export function LiveWorkspacePage() {
   const { identity } = useLiveSession()
   if (!identity) return null
   if (identity.role === 'ceo') return <LiveCeoDashboard />
+  if (liveHome(identity) !== '/live/dashboard') return <Navigate to={liveHome(identity)} replace />
   return (
     <PageFrame title="Organization workspace" description="Your identity and organization are verified by the connected Django backend." width="full" showStageNote={false}>
       <div className="grid gap-6 lg:grid-cols-2">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { SelectField, TextAreaField, TextField } from '@/components/forms/FormField.tsx'
 import { FormNotice } from '@/components/forms/FormNotice.tsx'
 import { SubmitButton } from '@/components/forms/SubmitButton.tsx'
@@ -12,16 +13,19 @@ import { usePreviewForm } from '@/hooks/usePreviewForm.ts'
 import { PageFrame } from '@/layouts/PageFrame.tsx'
 import { djangoErrorMessage, type DjangoPage } from '@/lib/api/django.ts'
 import { ApiError, toServiceError } from '@/lib/api/errors.ts'
-import { recordFields, recordValues, validateRecord } from './fields.ts'
+import { recordFields, recordMutationValues, recordValues, validateRecord } from './fields.ts'
+import { CustomerPicker } from './CustomerPicker.tsx'
 import { createRecordsService, leadStatuses, type BusinessRecord, type ResourceKind } from './service.ts'
 
 type RecordsService = ReturnType<typeof createRecordsService>
-function RecordEditor({ kind, record, service, onSaved, onCancel }: {
+export function RecordEditor({ kind, record, service, onSaved, onCancel }: {
   kind: ResourceKind; record?: BusinessRecord; service: RecordsService; onSaved: () => void; onCancel: () => void
 }) {
+  const { identity } = useLiveSession()
+  const canChooseCustomer = !!identity && hasPermission(identity, 'customers', 'read')
   const form = usePreviewForm({
     initialValues: recordValues(kind, record), validate: (values) => validateRecord(kind, values),
-    submit: (values, options) => record ? service.update(record.id, values, options) : service.create(values, options),
+    submit: (values, options) => record ? service.update(record.id, recordMutationValues(kind, values, record), options) : service.create(values, options),
     onSuccess: onSaved, getErrorMessage: djangoErrorMessage,
   })
   return <SectionCard title={(record ? 'Edit ' : 'New ') + (kind === 'customers' ? 'customer' : 'lead')} description="Changes are saved to your organization in Django.">
@@ -40,7 +44,11 @@ function RecordEditor({ kind, record, service, onSaved, onCancel }: {
               : <TextField {...props} type={field.type ?? 'text'} step={field.type === 'number' ? '0.01' : undefined} maxLength={field.maxLength} onChange={(event) => onChange(event.target.value)} />}
           </div>
         })}</div>
-        {kind === 'leads' && <p className="text-xs leading-5 text-muted">Customer linking and employee assignment are not included in this form. Existing links are preserved when editing. The backend does not return a reporting currency here.</p>}
+        {kind === 'leads' && <div className="space-y-4">
+          {canChooseCustomer ? <CustomerPicker id="record-customer" value={form.values.customer ?? ''} error={form.errors.customer} onChange={(customer) => form.setValue('customer', customer?.id ?? '')} /> : <p className="text-sm text-muted">Customer read access is unavailable. Any existing customer link will be preserved.</p>}
+          <SelectField id="record-assigned" name="assigned_to" label="Assigned to" value={form.values.assigned_to ?? ''} error={form.errors.assigned_to} onChange={(event) => form.setValue('assigned_to', event.target.value)}><option value="">Unassigned</option><option value={identity?.user.id}>Me · {identity?.user.full_name || identity?.user.email}</option>{record && 'assigned_to' in record && record.assigned_to && record.assigned_to !== identity?.user.id && <option value={record.assigned_to}>Existing assignee · {record.assigned_to}</option>}</SelectField>
+          <p className="text-xs leading-5 text-muted">You can assign to yourself, clear assignment or retain the existing assignee. Other employees require an organization-user API. Django validates all relationships. No reporting currency is provided for lead estimates.</p>
+        </div>}
         <div className="flex flex-wrap items-center gap-4"><div className="min-w-40"><SubmitButton pending={form.pending} pendingLabel="Saving…">Save {kind === 'customers' ? 'customer' : 'lead'}</SubmitButton></div><button type="button" onClick={onCancel} className="text-sm underline underline-offset-4">Cancel</button></div>
       </fieldset>
     </form>
@@ -51,12 +59,19 @@ export function RecordsPage({ kind }: { kind: ResourceKind }) {
   const { session, identity } = useLiveSession()
   const service = useMemo(() => createRecordsService(session.client, kind), [session, kind])
   const [page, setPage] = useState(1)
-  const [filter, setFilter] = useState('')
+  const [params, setParams] = useSearchParams()
+  const requestedStatus = params.get('status') ?? ''
+  const filter = kind === 'leads' && leadStatuses.some((status) => status === requestedStatus) ? requestedStatus : ''
+  function setFilter(status: string) {
+    const next = new URLSearchParams(params)
+    if (status) next.set('status', status); else next.delete('status')
+    setParams(next, { replace: true })
+  }
   const [attempt, setAttempt] = useState(0)
   const [snapshot, setSnapshot] = useState<{ key: string; data?: DjangoPage<BusinessRecord>; error?: unknown } | null>(null)
   const [editor, setEditor] = useState<BusinessRecord | 'new' | null>(null)
   const [notice, setNotice] = useState(false)
-  const key = JSON.stringify([identity?.organization.id, kind, page, filter, attempt])
+  const key = JSON.stringify([identity?.user.id, identity?.organization.id, identity?.permissions, kind, page, filter, attempt])
   const canRead = !!identity && hasPermission(identity, kind, 'read')
   const canCreate = !!identity && hasPermission(identity, kind, 'create')
   const canEdit = !!identity && hasPermission(identity, kind, 'update')
@@ -71,7 +86,7 @@ export function RecordsPage({ kind }: { kind: ResourceKind }) {
   const current = snapshot?.key === key ? snapshot : null
   const data = current?.data
   const columns: TableColumn<BusinessRecord>[] = [
-    { id: 'name', label: 'Name', render: (row) => row.name },
+    { id: 'name', label: 'Name', render: (row) => kind === 'customers' ? <Link to={'/live/crm/' + encodeURIComponent(row.id)} className="rounded-sm font-medium underline underline-offset-4">{row.name}</Link> : row.name },
     { id: 'email', label: 'Email', render: (row) => row.email || '—' },
     { id: 'phone', label: 'Phone', render: (row) => row.phone || '—' },
     ...(kind === 'customers'
@@ -94,7 +109,7 @@ export function RecordsPage({ kind }: { kind: ResourceKind }) {
           : current.error ? <DataState kind="error" title="Records unavailable" description={djangoErrorMessage(current.error)} onRetry={toServiceError(current.error).retryable ? () => setAttempt((value) => value + 1) : undefined} />
             : data?.results.length ? <DataTable caption={(kind === 'customers' ? 'Customer' : 'Lead') + ' records for ' + identity?.organization.name} rows={data.results} columns={columns} rowKey={(row) => row.id} />
               : <DataState kind="empty" title="No records found" description="No records are available for this page and selection." />}
-      {data && <div className="flex flex-wrap items-center justify-between gap-4 text-sm"><span>Page {page} · {data.count} records</span><div className="flex gap-3"><button type="button" disabled={!data.previous} onClick={() => setPage((value) => Math.max(1, value - 1))} className="rounded-md border border-line px-3 py-2 disabled:opacity-40">Previous</button><button type="button" disabled={!data.next} onClick={() => setPage((value) => value + 1)} className="rounded-md border border-line px-3 py-2 disabled:opacity-40">Next</button></div></div>}
+      {canRead && data && <div className="flex flex-wrap items-center justify-between gap-4 text-sm"><span>Page {page} · {data.count} records</span><div className="flex gap-3"><button type="button" disabled={!data.previous} onClick={() => setPage((value) => Math.max(1, value - 1))} className="rounded-md border border-line px-3 py-2 disabled:opacity-40">Previous</button><button type="button" disabled={!data.next} onClick={() => setPage((value) => value + 1)} className="rounded-md border border-line px-3 py-2 disabled:opacity-40">Next</button></div></div>}
       {current?.error instanceof ApiError && current.error.status === 403 && <p className="text-xs text-muted">The backend checks your active membership, role and CRM license for every request.</p>}
     </div>
   </PageFrame>

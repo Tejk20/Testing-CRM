@@ -26,6 +26,8 @@ import { RecordsPage } from '@/features/records/RecordsPage.tsx'
 import { SalesLeadsPage, SalesWorkspacePage } from '@/features/sales/workspace/SalesWorkspacePage.tsx'
 import { DemoWorkflowProvider } from '@/features/sales/workflow/DemoWorkflowProvider.tsx'
 import { AccountsQueuePage } from '@/features/finance/AccountsQueuePage.tsx'
+import { CustomerDetailPage } from '@/features/records/CustomerDetailPage.tsx'
+import { LiveRoleWorkspacePage } from '@/features/auth/live/LiveRoleWorkspacePage.tsx'
 
 export function AppRoutes() {
   return (
@@ -65,6 +67,7 @@ export function AppRoutes() {
             }
           />
 
+          <Route path="crm/:customerId" element={<RequireModuleAccess module="/crm"><CustomerDetailPage /></RequireModuleAccess>} />
           <Route
             path="sales"
             element={
@@ -76,7 +79,7 @@ export function AppRoutes() {
           <Route
             path="sales/leads"
             element={
-              <RequireModuleAccess module="/sales">
+              <RequireModuleAccess module="/sales" permission={{ resource: 'leads', action: 'read' }}>
                 <SalesLeadsPage />
               </RequireModuleAccess>
             }
@@ -95,7 +98,7 @@ export function AppRoutes() {
             path="operations"
             element={
               <RequireModuleAccess module="/operations">
-                <OperationsPage />
+                <LiveRoleWorkspacePage kind="operations" />
               </RequireModuleAccess>
             }
           />
@@ -131,7 +134,7 @@ export function AppRoutes() {
             path="settings"
             element={
               <RequireModuleAccess module="/settings">
-                <SettingsPage />
+                <LiveRoleWorkspacePage kind="administration" />
               </RequireModuleAccess>
             }
           />

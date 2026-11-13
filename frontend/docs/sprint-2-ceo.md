@@ -1,5 +1,7 @@
 # Sprint 2 Phase 4 — CEO workflow visibility
 
+Historical milestone below. The later integration Phase 3 adds live lead-status counts and browser-demo period charts/current issued receivables: [current CEO guide](integration-phase-3-ceo-testing.md). Storage is now version 3 with Phase 2 invoices. Historical Django/browser validation here was not rerun for the later integration phases; do not run the migration-based harness for this task.
+
 ## Scope and access
 
 `/live/dashboard` now shows a CEO Command Centre using the shared Sales → Accounts browser-demo store. It reuses PageFrame, SectionCard, MetricCard, DataTable, HorizontalBarChart, badges, actor/status labels and existing tokens. `/dashboard` remains the original SunRaj illustrative sample; other demo routes, Django auth and real lead/customer services are preserved.

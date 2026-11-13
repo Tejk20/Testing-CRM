@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { WorkspaceScope } from '@/config/workspace.ts'
+import { throwIfAborted } from '@/lib/browser/abort.ts'
 import { toServiceError, type ServiceError } from '@/lib/api/errors.ts'
 import { assertDashboardScope } from './services/dashboardResponse.ts'
 import type { CeoDashboardData, CeoDashboardService } from './types.ts'
@@ -21,7 +22,7 @@ export function useCeoDashboard(service: CeoDashboardService, scope: WorkspaceSc
     const controller = new AbortController()
     const query = { workspaceId: scope.workspaceId, companyId: scope.companyId, verticalId: verticalId ?? undefined }
     Promise.resolve().then(() => {
-      controller.signal.throwIfAborted()
+      throwIfAborted(controller.signal)
       return service.load(query, { signal: controller.signal })
     })
       .then((data) => {

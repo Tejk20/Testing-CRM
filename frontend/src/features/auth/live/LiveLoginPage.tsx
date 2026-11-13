@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { PasswordField, SelectField, TextField } from '@/components/forms/FormField.tsx'
 import { FormNotice } from '@/components/forms/FormNotice.tsx'
 import { SubmitButton } from '@/components/forms/SubmitButton.tsx'
@@ -9,9 +9,11 @@ import { djangoErrorMessage } from '@/lib/api/django.ts'
 import { useLiveSession } from './context.ts'
 import type { LiveLoginInput, Organization } from './types.ts'
 import { validateLiveLogin } from './validation.ts'
+import { liveDestination } from './navigation.ts'
 
 export function LiveLoginPage() {
   const { session, identity } = useLiveSession()
+  const location = useLocation()
   const [organizations, setOrganizations] = useState<Organization[]>([])
   const form = usePreviewForm({
     initialValues: { email: '', password: '', organization_id: '' },
@@ -28,7 +30,7 @@ export function LiveLoginPage() {
     onSuccess: (result) => { if (result.requires_org_selection) setOrganizations(result.organizations) },
     getErrorMessage: djangoErrorMessage,
   })
-  if (identity) return <Navigate to="/live/dashboard" replace />
+  if (identity) return <Navigate to={liveDestination(identity, location.state?.from)} replace />
   return (
     <PageFrame title="Sign in to your organization" description="Connect to the Django backend using your existing account." showStageNote={false}>
       {organizations.length > 0 && <div className="mb-5"><FormNotice>Choose an organization and re-enter your credentials to continue. Passwords are not retained between submissions.</FormNotice></div>}

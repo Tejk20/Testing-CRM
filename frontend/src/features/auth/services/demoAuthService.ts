@@ -1,10 +1,11 @@
 import type { ServiceRequestOptions } from '../../../lib/api/client.ts'
+import { throwIfAborted } from '../../../lib/browser/abort.ts'
 import type { AuthPreviewReceipt, AuthPreviewService } from '../types.ts'
 
 async function preview(action: AuthPreviewReceipt['action'], message: string, { signal }: ServiceRequestOptions = {}): Promise<AuthPreviewReceipt> {
-  signal?.throwIfAborted()
+  throwIfAborted(signal)
   await Promise.resolve()
-  signal?.throwIfAborted()
+  throwIfAborted(signal)
   return { kind: 'demo-preview', action, authenticated: false, message }
 }
 

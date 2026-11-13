@@ -1,4 +1,5 @@
 import { demoWorkspace } from '../../../config/workspace.ts'
+import { throwIfAborted } from '../../../lib/browser/abort.ts'
 import { buildInsights, calculateTotals } from '../model.ts'
 import type { CeoDashboardService, VerticalPerformance } from '../types.ts'
 
@@ -13,7 +14,7 @@ const sampleVerticals: readonly VerticalPerformance[] = [
 
 export const mockDashboardService: CeoDashboardService = {
   async load(query, { signal } = {}) {
-    signal?.throwIfAborted()
+    throwIfAborted(signal)
     if (query.workspaceId !== demoWorkspace.scope.workspaceId || query.companyId !== demoWorkspace.scope.companyId) {
       throw new Error('No demo dataset is available for this workspace and company.')
     }
@@ -21,7 +22,7 @@ export const mockDashboardService: CeoDashboardService = {
       throw new Error('The selected business vertical is unavailable.')
     }
     await Promise.resolve()
-    signal?.throwIfAborted()
+    throwIfAborted(signal)
 
     const verticals = sampleVerticals.filter((row) => !query.verticalId || row.id === query.verticalId).map((row) => ({ ...row }))
     return {

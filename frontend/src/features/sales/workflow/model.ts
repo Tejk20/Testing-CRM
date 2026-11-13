@@ -1,4 +1,5 @@
 import type { Identity } from '../../auth/live/types.ts'
+import { isUuid } from '../../records/service.ts'
 import { hasPermission } from '../../auth/live/session.ts'
 import { canAccessModule } from '../../auth/live/moduleAccess.ts'
 import type { FieldErrors } from '../../../lib/forms/validation.ts'
@@ -73,6 +74,7 @@ export function validateVerification(values: VerificationValues): FieldErrors<Ve
 }
 export function validateBooking(values: BookingValues): FieldErrors<BookingValues> {
   const errors: FieldErrors<BookingValues> = {}
+  if (values.customerId != null && !isUuid(values.customerId)) errors.customerId = 'Choose a valid customer identifier.'
   if (!values.customer.trim()) errors.customer = 'Enter a customer name.'
   else if (values.customer.trim().length > 200) errors.customer = 'Use 200 characters or fewer.'
   if (!values.title.trim()) errors.title = 'Enter a booking title or service.'

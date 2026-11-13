@@ -8,6 +8,7 @@ import { SectionCard } from '@/components/ui/SectionCard.tsx'
 import { SelectField, TextField } from '@/components/forms/FormField.tsx'
 import { FormNotice } from '@/components/forms/FormNotice.tsx'
 import { useLiveSession } from '@/features/auth/live/context.ts'
+import { hasPermission } from '@/features/auth/live/session.ts'
 import { formatCurrency, formatNumber } from '@/lib/format.ts'
 import { useDemoSales } from '../workflow/context.ts'
 import { DemoWorkflowNotice } from '../workflow/DemoWorkflowNotice.tsx'
@@ -125,6 +126,7 @@ export function SalesWorkflow() {
         {selectedId && !selected && <DataState kind="empty" title="Booking unavailable" description="The requested booking is unavailable in this organization. Choose a booking from the list." />}
         {selected && summary && <section ref={details} tabIndex={-1} aria-labelledby="booking-details-title" className="scroll-mt-5 space-y-4 rounded-lg border border-line bg-canvas p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-muted">{bookingReference(selected)} · {selected.date}</p><h3 id="booking-details-title" className="mt-1 font-semibold">{selected.title}</h3><p className="mt-1 text-sm text-muted">{selected.customer}</p></div><button type="button" onClick={() => setSelectedId(null)} className="rounded-sm text-sm underline underline-offset-4">Close booking details</button></div>
+          {selected.customerId && identity && hasPermission(identity, 'customers', 'read') ? <Link to={'/live/crm/' + encodeURIComponent(selected.customerId)} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium underline underline-offset-4">Open linked live customer</Link> : <p className="text-xs text-muted">{selected.customerId ? 'Live customer link requires customer-read permission.' : 'Free-text demo customer · no Django customer link'}</p>}
           <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4"><div><dt className="text-xs text-muted">Booking amount</dt><dd className="mt-1 font-medium">{money(selected.amountPaise)}</dd></div><div><dt className="text-xs text-muted">Active receipts</dt><dd className="mt-1 font-medium">{money(summary.recordedPaise)}</dd></div><div><dt className="text-xs text-muted">Demo-verified amount</dt><dd className="mt-1 font-medium">{money(summary.verifiedPaise)}</dd></div><div><dt className="text-xs text-muted">Remaining balance</dt><dd className="mt-1 font-medium">{money(summary.remainingPaise)}</dd></div></dl>
           {!!summary.rejected.length && <p className="text-sm text-muted">Rejected receipts remain below with the Accounts reason. Their amounts are excluded from the balance; record a distinct replacement receipt if needed.</p>}
           {selected.notes && <p className="whitespace-pre-wrap break-words text-sm text-muted">{selected.notes}</p>}

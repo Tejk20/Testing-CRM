@@ -1,5 +1,7 @@
 # Sprint 2 — Sales to Accounts demo, Phase 3
 
+The original workflow below is preserved. The later integration Phase 2 adds invoice preparation and receivables: [current Accounts guide](integration-phase-2-accounts-testing.md). The historical validation at the end is not a new Django/browser test result for that phase.
+
 ## Scope and routes
 
 - /live/sales retains the live Django lead/customer summaries and adds functional local demo booking/payment forms.
@@ -10,9 +12,9 @@
 
 ## One shared local store
 
-DemoWorkflowProvider wraps the protected live shell. The typed store is shared by Sales and Accounts views and keeps the existing key analytical-crm:demo-sales:v1:<encoded organization ID>. The envelope is now version 2, adding decisions and audit events. Existing version 1 records are read without writing over them; the next successful command saves version 2. Legacy history uses the original timestamps and actor IDs, with missing names/roles explicitly marked unknown. A new organization starts empty; no transactional samples are seeded.
+DemoWorkflowProvider wraps the protected live shell. The typed store is shared by Sales and Accounts views and keeps the existing key analytical-crm:demo-sales:v1:<encoded organization ID>. The envelope is now version 3, adding invoices to the version 2 decisions/audit records. Existing version 1/2 records are read without writing over them; the next successful command saves version 3. Legacy history uses the original timestamps and actor IDs, with missing names/roles explicitly marked unknown. A new organization starts empty; no transactional samples are seeded.
 
-Data survives refresh and re-login for the same organization on the same browser origin. Authentication remains memory-only: refresh may require signing in again, after which demo data reloads. This is not cross-device or server persistence. No credentials/tokens are stored. Customer names are free-text demo labels, not mutations or foreign-key links to Django customers.
+Data survives refresh and re-login for the same organization on the same browser origin. Authentication remains memory-only: refresh requires signing in again, after which demo data reloads. This is not cross-device or server persistence. No credentials/tokens are stored. Bookings may hold a real customer UUID and name snapshot locally, or an explicitly free-text demo label. A local UUID reference is not a Django booking foreign key or a customer mutation.
 
 Commands read the latest storage state, re-check the active identity/organization/permissions, validate, persist and then publish a new snapshot. Same-tab commands serialize; supported browsers also use Web Locks across tabs. Storage events reload other tabs. Without Web Locks the fallback only serializes within one store; backend transaction/idempotency guarantees remain a production dependency.
 
