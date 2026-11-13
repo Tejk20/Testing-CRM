@@ -1,4 +1,5 @@
 import sqlite3
+import os
 import tempfile
 import unittest
 from contextlib import closing
@@ -13,6 +14,9 @@ from outbound_campaign import CampaignConfigurationError
 
 class OutboundCampaignTests(unittest.TestCase):
     def setUp(self):
+        self.auth_env = patch.dict(os.environ, {"MAKE_OUTBOUND_WEBHOOK_API_KEY": "synthetic-test-key"})
+        self.auth_env.start()
+        self.addCleanup(self.auth_env.stop)
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = str(Path(self.temp_dir.name) / "crm_database.db")
         self.db_path_patch = patch.object(outbound_campaign, "DB_PATH", self.db_path)
@@ -114,7 +118,34 @@ class OutboundCampaignTests(unittest.TestCase):
                 },
             },
             timeout=10,
+            headers={"x-make-apikey": "synthetic-test-key"},
+            allow_redirects=False,
         )
+
+    def test_missing_auth_fails_before_http_or_ledger_creation(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(outbound_campaign.requests, "post") as post:
+            with self.assertRaises(CampaignConfigurationError):
+                outbound_campaign.trigger_outbound_campaign(webhook_url="https://make.example.test/webhook")
+        post.assert_not_called()
+        self.assertEqual(self.status(), "Pending")
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            self.assertIsNone(conn.execute("SELECT name FROM sqlite_master WHERE name='automation_operations'").fetchone())
+
+    def test_explicit_secret_is_header_only_and_is_not_persisted(self):
+        secret = "synthetic-explicit-key"
+        with patch.object(outbound_campaign.requests, "post", return_value=self.confirmed_response()) as post:
+            outbound_campaign.trigger_outbound_campaign(webhook_url="https://make.example.test/webhook", webhook_api_key=secret)
+        self.assertEqual(post.call_args.kwargs["headers"], {"x-make-apikey": secret})
+        self.assertNotIn(secret, repr(post.call_args.kwargs["json"]))
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            self.assertNotIn(secret, repr(conn.execute("SELECT * FROM automation_operations").fetchall()))
+
+    def test_auth_rejects_insecure_transport_and_header_injection(self):
+        for url, secret in (("http://make.example.test/webhook", "synthetic-key"), ("https://make.example.test/webhook", "bad\r\nheader")):
+            with self.subTest(url=url), patch.object(outbound_campaign.requests, "post") as post:
+                with self.assertRaises(CampaignConfigurationError):
+                    outbound_campaign.trigger_outbound_campaign(webhook_url=url, webhook_api_key=secret)
+                post.assert_not_called()
 
     def test_non_200_response_does_not_mark_customer_sent(self):
         response = Mock(status_code=500, text="Gmail send failed")

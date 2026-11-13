@@ -1,5 +1,9 @@
 # Automation Integration
 
+For the concrete Make + LLM + Gmail configuration recipe, actual JSON contract,
+timeout/deduplication limitations, and approval-gated test stages, see
+[MAKE_CAMPAIGN_DEMO.md](MAKE_CAMPAIGN_DEMO.md). No external test has been executed.
+
 ## Current Scope
 
 This branch contains the outbound campaign request/acknowledgment contract, reusable LLM prompt contexts, an automation-owned execution ledger, a stateless trigger/action dispatcher, and a pure payment-reminder planner. It does not create invoice/payment tables or copy records from the CRM backend.
@@ -43,6 +47,18 @@ The current local customer schema contains preferred destination, last booking d
 Execution details are logged through Python logging and the local automation ledger. The ledger is scoped to outbound automation only; it is not a Sales, Accounts, Invoice, or Payment database.
 
 ## Secure configuration
+
+The sender now requires `MAKE_OUTBOUND_WEBHOOK_API_KEY` from the process environment
+or the UI's ignored Streamlit secrets configuration. It sends this value only in
+`x-make-apikey`, requires HTTPS, rejects CR/LF in the key, and disables redirects.
+Missing authentication fails before HTTP or ledger creation. Do not put a real
+value in `.env.example`; `.env` is not automatically loaded by this implementation.
+The controlled test runner instead obtains the same secret from
+`MAKE_TEST_WEBHOOK_API_KEY` and passes it explicitly to the sender. Normal campaign
+retry behavior is unchanged; the controlled runner limits the test to one attempt.
+Webhook key reference `281033` is attached to existing webhook `4056724`; the URL
+is unchanged. Scenario `8426296` remains inactive. Configuration verification is
+not an authenticated network test and proves no email was sent.
 
 `MAKE_OUTBOUND_WEBHOOK_URL` is read only from the process environment or an untracked Streamlit secrets file. `.env.example` intentionally contains only the variable name and no value. Do not add a live URL, API key, token, or secret to source, tests, documentation, screenshots, or commits.
 

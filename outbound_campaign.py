@@ -1,10 +1,12 @@
 import logging
+import os
 import sqlite3
 import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Mapping
+from urllib.parse import urlparse
 
 import requests
 from engine.automation_ledger import (
@@ -128,6 +130,7 @@ def _post_with_retries(
     webhook_url: str,
     payload: dict[str, object],
     *,
+    api_key: str,
     on_http_attempt: Callable[[int], None] | None = None,
     on_transient_failure: Callable[[int, str], None] | None = None,
 ) -> requests.Response:
@@ -140,6 +143,8 @@ def _post_with_retries(
                 webhook_url,
                 json=payload,
                 timeout=WEBHOOK_TIMEOUT,
+                headers={"x-make-apikey": api_key},
+                allow_redirects=False,
             )
         except requests.RequestException as exc:
             if attempt == MAX_WEBHOOK_ATTEMPTS:
@@ -213,6 +218,7 @@ def trigger_outbound_campaign(
     *,
     webhook_url: str | None,
     template_key: str = "travel_reengagement_v1",
+    webhook_api_key: str | None = None,
 ) -> CampaignResult:
     if not webhook_url or not webhook_url.strip():
         raise CampaignConfigurationError(
@@ -223,6 +229,14 @@ def trigger_outbound_campaign(
         raise CampaignConfigurationError(
             f"Unknown outbound email template: {template_key}"
         )
+
+    api_key = webhook_api_key or os.getenv("MAKE_OUTBOUND_WEBHOOK_API_KEY")
+    if not api_key or not api_key.strip():
+        raise CampaignConfigurationError("Set MAKE_OUTBOUND_WEBHOOK_API_KEY in secure configuration.")
+    if "\r" in api_key or "\n" in api_key:
+        raise CampaignConfigurationError("Webhook authentication configuration is invalid.")
+    if urlparse(webhook_url).scheme != "https":
+        raise CampaignConfigurationError("Webhook authentication requires HTTPS.")
 
     with closing(sqlite3.connect(DB_PATH)) as conn:
         cursor = conn.cursor()
@@ -321,6 +335,7 @@ def trigger_outbound_campaign(
                 response = _post_with_retries(
                     webhook_url,
                     payload,
+                    api_key=api_key,
                     on_http_attempt=lambda http_attempt: record_http_attempt(
                         conn,
                         operation_key=idempotency_key,

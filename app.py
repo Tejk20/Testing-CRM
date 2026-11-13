@@ -18,12 +18,16 @@ from outbound_campaign import (
 )
 
 
-def campaign_webhook_url() -> str | None:
-    webhook_url = os.getenv("MAKE_OUTBOUND_WEBHOOK_URL")
+def campaign_secure_setting(name: str) -> str | None:
+    value = os.getenv(name)
     secrets_path = Path(__file__).resolve().parent / ".streamlit" / "secrets.toml"
     if secrets_path.is_file():
-        webhook_url = webhook_url or st.secrets.get("MAKE_OUTBOUND_WEBHOOK_URL")
-    return webhook_url
+        value = value or st.secrets.get(name)
+    return value
+
+
+def campaign_webhook_url() -> str | None:
+    return campaign_secure_setting("MAKE_OUTBOUND_WEBHOOK_URL")
 
 # ============================================================
 # SUNRAJ INTELLIGENCE — Local prototype
@@ -835,7 +839,8 @@ elif page == "Customer & New Business":
         with st.expander("Webhook setup", expanded=False):
             st.markdown(
                 "Set `MAKE_OUTBOUND_WEBHOOK_URL` in Streamlit secrets or as an "
-                "environment variable. Configure the Make scenario to return "
+                "environment variable, and set `MAKE_OUTBOUND_WEBHOOK_API_KEY` in the same "
+                "secure configuration. Configure the Make scenario to return "
                 "its final response after processing the email. A queued or provider-accepted "
                 "response keeps the customer Pending and is not automatically resent."
             )
@@ -919,6 +924,7 @@ elif page == "Customer & New Business":
                     try:
                         result = trigger_outbound_campaign(
                             webhook_url=campaign_webhook_url(),
+                            webhook_api_key=campaign_secure_setting("MAKE_OUTBOUND_WEBHOOK_API_KEY"),
                             template_key=template_key,
                         )
                     except CampaignConfigurationError as exc:
