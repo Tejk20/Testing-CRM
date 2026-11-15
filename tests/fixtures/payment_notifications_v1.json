@@ -1,0 +1,66 @@
+{
+  "events": [
+    {
+      "event": "payment.submitted",
+      "event_id": "10000000-0000-4000-8000-000000000001",
+      "occurred_at": "2026-11-13T09:00:00Z",
+      "organization_id": "20000000-0000-4000-8000-000000000001",
+      "actor": {"id": "30000000-0000-4000-8000-000000000001", "email": "sales@example.test"},
+      "data": {
+        "payment_id": "40000000-0000-4000-8000-000000000001",
+        "deal_id": "50000000-0000-4000-8000-000000000001",
+        "customer_id": "60000000-0000-4000-8000-000000000001",
+        "customer_name": "Synthetic Travel Customer",
+        "deal_title": "Synthetic Kyoto travel booking",
+        "amount": "20000.00", "payment_mode": "UPI", "reference_number": "SYNTHETIC-UTR-001",
+        "status": "PENDING_ACCOUNTS_VERIFICATION", "from_status": "DRAFT",
+        "submitted_at": "2026-11-13T09:00:00Z",
+        "salesperson": {"id": "30000000-0000-4000-8000-000000000001", "email": "sales@example.test"},
+        "balance": {"total_value": "100000.00", "verified_received": "40000.00", "pending_verification": "20000.00", "outstanding": "60000.00", "remaining_to_collect": "40000.00"}
+      }
+    },
+    {
+      "event": "payment.rejected",
+      "event_id": "10000000-0000-4000-8000-000000000002",
+      "occurred_at": "2026-11-13T10:00:00Z",
+      "organization_id": "20000000-0000-4000-8000-000000000001",
+      "actor": {"id": "30000000-0000-4000-8000-000000000002", "email": "accounts@example.test"},
+      "data": {
+        "payment_id": "40000000-0000-4000-8000-000000000001",
+        "deal_id": "50000000-0000-4000-8000-000000000001",
+        "customer_id": "60000000-0000-4000-8000-000000000001",
+        "customer_name": "Synthetic Travel Customer", "deal_title": "Synthetic Kyoto travel booking",
+        "amount": "20000.00", "payment_mode": "UPI", "reference_number": "SYNTHETIC-UTR-001",
+        "status": "REJECTED", "from_status": "PENDING_ACCOUNTS_VERIFICATION",
+        "rejection_reason": "Synthetic reference not found in the demo bank statement",
+        "salesperson": {"id": "30000000-0000-4000-8000-000000000001", "email": "sales@example.test"},
+        "balance": {"total_value": "100000.00", "verified_received": "40000.00", "pending_verification": "0.00", "outstanding": "60000.00", "remaining_to_collect": "60000.00"}
+      }
+    },
+    {
+      "event": "payment.approved",
+      "event_id": "10000000-0000-4000-8000-000000000003",
+      "occurred_at": "2026-11-13T11:00:00Z",
+      "organization_id": "20000000-0000-4000-8000-000000000001",
+      "actor": {"id": "30000000-0000-4000-8000-000000000003", "email": "approver@example.test"},
+      "data": {
+        "payment_id": "40000000-0000-4000-8000-000000000002",
+        "deal_id": "50000000-0000-4000-8000-000000000001",
+        "customer_id": "60000000-0000-4000-8000-000000000001",
+        "customer_name": "Synthetic Travel Customer", "deal_title": "Synthetic Kyoto travel booking",
+        "amount": "40000.00", "payment_mode": "ONLINE", "reference_number": "SYNTHETIC-TXN-002",
+        "status": "APPROVED", "from_status": "VERIFIED", "remarks": "Synthetic approval for invoicing review",
+        "salesperson": {"id": "30000000-0000-4000-8000-000000000001", "email": "sales@example.test"},
+        "balance": {"total_value": "100000.00", "verified_received": "80000.00", "pending_verification": "0.00", "outstanding": "20000.00", "remaining_to_collect": "20000.00"}
+      }
+    }
+  ],
+  "deal": {
+    "organization_id": "20000000-0000-4000-8000-000000000001",
+    "id": "50000000-0000-4000-8000-000000000001",
+    "customer": "60000000-0000-4000-8000-000000000001",
+    "customer_name": "Synthetic Travel Customer",
+    "payment_due_date": "2026-11-15",
+    "balance": {"total_value": "100000.00", "verified_received": "40000.00", "pending_verification": "20000.00", "outstanding": "60000.00", "remaining_to_collect": "40000.00"}
+  }
+}
