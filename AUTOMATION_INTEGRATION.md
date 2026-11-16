@@ -1,5 +1,17 @@
 # Automation Integration
 
+> Baseline sync, 16 November 2026: this automation branch now includes Pranav's
+> integration/frontend-backend baseline at ec8e8b9, with its frontend, backend
+> and app.py preserved exactly. Existing automation modules were reused.
+> [docs/AUTOMATION_HANDOFF.md](docs/AUTOMATION_HANDOFF.md) is the current handoff;
+> the sections below retain earlier prototype planning and are historical where
+> they conflict with that handoff or the backend's current models/services.
+> The earlier HTTP 400 checkpoint is not the current Make connection status.
+> A confirmed send exists; full tenant-scoped Django campaign integration is
+> still separate work. Do not implement proposed backend/outbox/notification
+> APIs from a roadmap without agreement with their owners, and do not wire
+> operational automation to browser demo/localStorage records.
+
 For the concrete Make + LLM + Gmail configuration recipe, actual JSON contract,
 timeout/deduplication limitations, and approval-gated test stages, see
 [MAKE_CAMPAIGN_DEMO.md](MAKE_CAMPAIGN_DEMO.md). No external test has been executed.

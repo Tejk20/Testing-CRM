@@ -131,6 +131,29 @@ class OutboundCampaignTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db_path)) as conn:
             self.assertIsNone(conn.execute("SELECT name FROM sqlite_master WHERE name='automation_operations'").fetchone())
 
+    def test_selected_customer_does_not_send_other_pending_rows(self):
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("INSERT INTO existing_customers (customer_id,name,email,email_sent_status) VALUES (2,'Other','other@example.test','Pending')")
+        with patch.object(outbound_campaign.requests,'post',return_value=self.confirmed_response()) as post:
+            result=outbound_campaign.trigger_outbound_campaign(webhook_url='https://make.example.test/webhook',customer_ids=[1],max_http_attempts=1)
+        self.assertEqual(result.processed,1)
+        post.assert_called_once()
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            self.assertEqual(conn.execute('SELECT email_sent_status FROM existing_customers WHERE customer_id=2').fetchone()[0],'Pending')
+
+    def test_ui_one_attempt_timeout_does_not_retry(self):
+        with patch.object(outbound_campaign.requests,'post',side_effect=outbound_campaign.requests.Timeout()) as post:
+            result=outbound_campaign.trigger_outbound_campaign(webhook_url='https://make.example.test/webhook',customer_ids=[1],max_http_attempts=1)
+        self.assertEqual(post.call_count,1)
+        self.assertEqual(result.sent,0)
+        self.assertEqual(self.status(),'Pending')
+
+    def test_empty_selection_fails_before_posting(self):
+        with patch.object(outbound_campaign.requests,'post') as post:
+            with self.assertRaises(CampaignConfigurationError):
+                outbound_campaign.trigger_outbound_campaign(webhook_url='https://make.example.test/webhook',customer_ids=[])
+        post.assert_not_called()
+
     def test_explicit_secret_is_header_only_and_is_not_persisted(self):
         secret = "synthetic-explicit-key"
         with patch.object(outbound_campaign.requests, "post", return_value=self.confirmed_response()) as post:
@@ -140,12 +163,98 @@ class OutboundCampaignTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db_path)) as conn:
             self.assertNotIn(secret, repr(conn.execute("SELECT * FROM automation_operations").fetchall()))
 
+    def confirmed_recipient(self):
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE existing_customers SET email='synthetic@example.edu' WHERE customer_id=1")
+
+    def test_confirmed_selection_sends_profile_once_and_records_real_ack(self):
+        self.confirmed_recipient()
+        with patch.object(outbound_campaign.requests, 'post', return_value=self.confirmed_response()) as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url='https://make.example.test/webhook', customer_ids=[1],
+                max_http_attempts=1, recipient_confirmed=True, request_timeout=120)
+            again = outbound_campaign.trigger_outbound_campaign(
+                webhook_url='https://make.example.test/webhook', customer_ids=[1],
+                max_http_attempts=1, recipient_confirmed=True, request_timeout=120)
+        self.assertEqual((result.sent, again.processed, post.call_count), (1, 0, 1))
+        self.assertEqual(post.call_args.kwargs['timeout'], 120)
+        self.assertEqual(post.call_args.kwargs['json']['automation']['approval_scope'], 'selected_recipient')
+        self.assertEqual(post.call_args.kwargs['json']['email'], 'synthetic@example.edu')
+        self.assertEqual(self.operation()[4], 'make-run-123')
+        self.assertEqual(self.status(), 'Sent')
+
+    def test_confirmed_reserved_test_recipient_is_not_sent(self):
+        with patch.object(outbound_campaign.requests, 'post') as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url='https://make.example.test/webhook', customer_ids=[1],
+                max_http_attempts=1, recipient_confirmed=True)
+        post.assert_not_called()
+        self.assertEqual(result.sent, 0)
+        self.assertIn('reserved test address', result.errors[0])
+
+    def test_live_template_fallback_is_personalized_and_disclosed(self):
+        self.confirmed_recipient()
+        response = self.confirmed_response()
+        response.json.return_value['content_source'] = 'template_fallback'
+        with patch.object(outbound_campaign.requests, 'post', return_value=response) as post:
+            result = outbound_campaign.trigger_outbound_campaign(
+                webhook_url='https://make.example.test/webhook', customer_ids=[1],
+                max_http_attempts=1, recipient_confirmed=True)
+        body = post.call_args.kwargs['json']['automation']['fallback_email_body']
+        for fact in ('Ada', 'Rome', 'Gold', 'History', '2026-01-02'):
+            self.assertIn(fact, body)
+        self.assertEqual(result.sent, 1)
+        self.assertTrue(any('profile-based template' in notice for notice in result.notices))
+        self.assertEqual(self.status(), 'Sent')
+
+    def test_confirmed_uncertain_outcomes_are_not_resent(self):
+        self.confirmed_recipient()
+        for outcome in ('timeout', 'accepted', 'http_500'):
+            with self.subTest(outcome=outcome):
+                with closing(sqlite3.connect(self.db_path)) as conn, conn:
+                    conn.execute('DROP TABLE IF EXISTS automation_operations')
+                response = Mock(status_code=500 if outcome == 'http_500' else 200)
+                response.json.side_effect = ValueError('No final acknowledgement')
+                with patch.object(outbound_campaign.requests, 'post', side_effect=outbound_campaign.requests.Timeout() if outcome == 'timeout' else None, return_value=response) as post:
+                    for _ in range(2):
+                        result = outbound_campaign.trigger_outbound_campaign(
+                            webhook_url='https://make.example.test/webhook', customer_ids=[1],
+                            max_http_attempts=1, recipient_confirmed=True)
+                        self.assertEqual(result.awaiting_confirmation, 1)
+                self.assertEqual(post.call_count, 1)
+                self.assertEqual(self.status(), 'Pending')
+                self.assertEqual(self.operation()[2], 'provider_accepted')
+
+    def test_confirmed_send_refuses_retry_configuration_before_network(self):
+        with patch.object(outbound_campaign.requests, 'post') as post:
+            with self.assertRaises(CampaignConfigurationError):
+                outbound_campaign.trigger_outbound_campaign(
+                    webhook_url='https://make.example.test/webhook',
+                    max_http_attempts=3, recipient_confirmed=True)
+        post.assert_not_called()
+
     def test_auth_rejects_insecure_transport_and_header_injection(self):
         for url, secret in (("http://make.example.test/webhook", "synthetic-key"), ("https://make.example.test/webhook", "bad\r\nheader")):
             with self.subTest(url=url), patch.object(outbound_campaign.requests, "post") as post:
                 with self.assertRaises(CampaignConfigurationError):
                     outbound_campaign.trigger_outbound_campaign(webhook_url=url, webhook_api_key=secret)
                 post.assert_not_called()
+
+    def test_malformed_stored_keys_fail_without_network_or_ledger_changes(self):
+        for secret in ("synthetic\x00key", "synthetic\x16key", "synthetic\tkey",
+                       "synthetic\x7fkey", "synthetic\u200bkey", "x" * 513,
+                       " synthetic-key", "synthetic-key "):
+            with self.subTest(secret_case=repr(secret[:12])), patch.object(outbound_campaign.requests, "post") as post:
+                with self.assertRaises(CampaignConfigurationError) as error:
+                    outbound_campaign.trigger_outbound_campaign(
+                        webhook_url="https://make.example.test/webhook", webhook_api_key=secret)
+                self.assertNotIn(secret, str(error.exception))
+                post.assert_not_called()
+                self.assertEqual(self.status(), "Pending")
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            self.assertIsNone(conn.execute(
+                "SELECT name FROM sqlite_master WHERE name = 'automation_operations'"
+            ).fetchone())
 
     def test_non_200_response_does_not_mark_customer_sent(self):
         response = Mock(status_code=500, text="Gmail send failed")

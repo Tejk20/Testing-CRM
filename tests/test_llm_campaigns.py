@@ -44,7 +44,9 @@ class LLMCampaignTests(unittest.TestCase):
         self.assertTrue(email.used_fallback)
         self.assertEqual(email.failure_category, "RuntimeError")
         self.assertIn("Kyoto", email.subject)
-        self.assertNotIn("2026-04-12", email.body)
+        for fact in ("Demo Traveller", "Kyoto", "Gold", "gardens and food tours", "2026-04-12"):
+            self.assertIn(fact, email.body)
+        self.assertNotIn("discount", email.body)
 
     def test_invalid_provider_output_uses_safe_fallback(self):
         email = generate_campaign_email(customer=self.customer, provider=InvalidProvider())

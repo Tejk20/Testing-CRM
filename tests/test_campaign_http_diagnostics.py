@@ -84,7 +84,11 @@ class CampaignHTTPDiagnosticsTests(unittest.TestCase):
         cases=[(' https://hook.eu1.make.com/test', 'synthetic'),
                ('https://hook.eu1.make.com/test?unexpected=1', 'synthetic'),
                ('https://hook.eu1.make.com/test', '281033'),
-               ('https://hook.eu1.make.com/test', ' synthetic ')]
+               ('https://hook.eu1.make.com/test', ' synthetic '),
+               ('https://hook.eu1.make.com/test', 'synthetic\x00key'),
+               ('https://hook.eu1.make.com/test', 'synthetic\x16key'),
+               ('https://hook.eu1.make.com/test', 'synthetic\u200bkey'),
+               ('https://hook.eu1.make.com/test', 'x' * 513)]
         with patch('requests.Session.post') as post:
             for url,key in cases:
                 with self.subTest(case=cases.index((url,key))), self.assertRaises(ValueError):

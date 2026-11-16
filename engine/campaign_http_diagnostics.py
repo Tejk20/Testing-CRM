@@ -76,8 +76,9 @@ class SingleAttemptCampaignTransport:
                 or parsed.fragment or parsed.username or parsed.password
                 or parsed.port not in (None, 443) or re.search(r'\s', url)):
             raise ValueError('Unexpected webhook endpoint configuration')
-        if (not api_key or api_key != api_key.strip() or '\r' in api_key
-                or '\n' in api_key or api_key.isdecimal()
+        if (not api_key or api_key != api_key.strip() or len(api_key) > 512
+                or any(ord(char) < 32 or ord(char) >= 127 for char in api_key)
+                or api_key.isdecimal()
                 or api_key.startswith(('"', "'")) or api_key.endswith(('"', "'"))):
             raise ValueError('Invalid webhook secret configuration')
         self._url, self._key = url, api_key

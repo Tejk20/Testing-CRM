@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -19,6 +20,7 @@ from engine.automation_ledger import (
     record_transient_failure,
 )
 from engine.email_templates import EMAIL_TEMPLATES, build_llm_context
+from engine.llm_campaigns import LLMConfiguration, fallback_campaign_email
 
 DB_PATH = str(Path(__file__).resolve().with_name("crm_database.db"))
 WEBHOOK_TIMEOUT = 10
@@ -51,6 +53,7 @@ class DeliveryAcknowledgement:
     state: str
     delivery_id: str | None = None
     error_code: str | None = None
+    content_source: str | None = None
 
     @property
     def confirmed(self) -> bool:
@@ -131,23 +134,26 @@ def _post_with_retries(
     payload: dict[str, object],
     *,
     api_key: str,
+    max_attempts: int | None = None,
+    request_timeout: int | None = None,
     on_http_attempt: Callable[[int], None] | None = None,
     on_transient_failure: Callable[[int, str], None] | None = None,
 ) -> requests.Response:
     response = None
-    for attempt in range(1, MAX_WEBHOOK_ATTEMPTS + 1):
+    attempt_limit = MAX_WEBHOOK_ATTEMPTS if max_attempts is None else max_attempts
+    for attempt in range(1, attempt_limit + 1):
         if on_http_attempt is not None:
             on_http_attempt(attempt)
         try:
             response = requests.post(
                 webhook_url,
                 json=payload,
-                timeout=WEBHOOK_TIMEOUT,
+                timeout=WEBHOOK_TIMEOUT if request_timeout is None else request_timeout,
                 headers={"x-make-apikey": api_key},
                 allow_redirects=False,
             )
         except requests.RequestException as exc:
-            if attempt == MAX_WEBHOOK_ATTEMPTS:
+            if attempt == attempt_limit:
                 raise
             if on_transient_failure is not None:
                 on_transient_failure(attempt, f"request_{type(exc).__name__.casefold()}")
@@ -155,12 +161,12 @@ def _post_with_retries(
                 "Outbound webhook request failed (%s); retry %s/%s",
                 type(exc).__name__,
                 attempt,
-                MAX_WEBHOOK_ATTEMPTS - 1,
+                attempt_limit - 1,
             )
         else:
             if response.status_code < 500 and response.status_code != 429:
                 return response
-            if attempt == MAX_WEBHOOK_ATTEMPTS:
+            if attempt == attempt_limit:
                 return response
             if on_transient_failure is not None:
                 on_transient_failure(attempt, f"http_{response.status_code}")
@@ -168,7 +174,7 @@ def _post_with_retries(
                 "Outbound webhook returned HTTP %s; retry %s/%s",
                 response.status_code,
                 attempt,
-                MAX_WEBHOOK_ATTEMPTS - 1,
+                attempt_limit - 1,
             )
 
         time.sleep(0.25 * (2 ** (attempt - 1)))
@@ -206,7 +212,11 @@ def _classify_delivery_response(
         delivery_id = result.get("delivery_id")
         if not isinstance(delivery_id, str) or not delivery_id.strip():
             return DeliveryAcknowledgement("failed", error_code="missing_delivery_id")
-        return DeliveryAcknowledgement(status, delivery_id=delivery_id.strip())
+        source = result.get("content_source")
+        return DeliveryAcknowledgement(
+            status, delivery_id=delivery_id.strip(),
+            content_source=source if source in {"openrouter", "template_fallback"} else None,
+        )
     if status in NONFINAL_DELIVERY_STATES:
         return DeliveryAcknowledgement(status, error_code="awaiting_delivery_confirmation")
     if status in {"failed", "error"}:
@@ -219,6 +229,10 @@ def trigger_outbound_campaign(
     webhook_url: str | None,
     template_key: str = "travel_reengagement_v1",
     webhook_api_key: str | None = None,
+    customer_ids: Iterable[int] | None = None,
+    max_http_attempts: int | None = None,
+    recipient_confirmed: bool = False,
+    request_timeout: int | None = None,
 ) -> CampaignResult:
     if not webhook_url or not webhook_url.strip():
         raise CampaignConfigurationError(
@@ -233,23 +247,40 @@ def trigger_outbound_campaign(
     api_key = webhook_api_key or os.getenv("MAKE_OUTBOUND_WEBHOOK_API_KEY")
     if not api_key or not api_key.strip():
         raise CampaignConfigurationError("Set MAKE_OUTBOUND_WEBHOOK_API_KEY in secure configuration.")
-    if "\r" in api_key or "\n" in api_key:
-        raise CampaignConfigurationError("Webhook authentication configuration is invalid.")
+    if (len(api_key) > 512 or api_key != api_key.strip()
+            or any(ord(char) < 32 or ord(char) >= 127 for char in api_key)):
+        raise CampaignConfigurationError(
+            "Stored webhook authentication is malformed. Re-enter the existing webhook "
+            "API key through secure configuration; no request was sent."
+        )
     if urlparse(webhook_url).scheme != "https":
         raise CampaignConfigurationError("Webhook authentication requires HTTPS.")
+
+    attempt_limit = MAX_WEBHOOK_ATTEMPTS if max_http_attempts is None else max_http_attempts
+    if recipient_confirmed and attempt_limit != 1:
+        raise CampaignConfigurationError("Confirmed customer sending requires exactly one HTTP attempt.")
+    if request_timeout is not None and (type(request_timeout) is not int or not 1 <= request_timeout <= 180):
+        raise CampaignConfigurationError("Invalid webhook timeout.")
+    if type(attempt_limit) is not int or not 1 <= attempt_limit <= MAX_WEBHOOK_ATTEMPTS:
+        raise CampaignConfigurationError("Invalid HTTP attempt limit.")
+    selected_ids = None if customer_ids is None else tuple(customer_ids)
+    if selected_ids is not None and (not selected_ids or any(type(i) is not int or i <= 0 for i in selected_ids)):
+        raise CampaignConfigurationError("Select at least one valid customer ID.")
 
     with closing(sqlite3.connect(DB_PATH)) as conn:
         cursor = conn.cursor()
         _ensure_customer_table(cursor)
         ensure_automation_ledger(cursor)
         conn.commit()
-        cursor.execute("""
+        query = """
             SELECT customer_id, name, email, preferred_destination,
                    last_booking_date, loyalty_tier, interests
             FROM existing_customers
             WHERE email_sent_status = 'Pending'
-            ORDER BY customer_id
-        """)
+        """
+        if selected_ids is not None:
+            query += " AND customer_id IN (" + ",".join("?" for _ in selected_ids) + ")"
+        cursor.execute(query + " ORDER BY customer_id", selected_ids or ())
         customers = cursor.fetchall()
 
         sent = 0
@@ -267,6 +298,15 @@ def trigger_outbound_campaign(
                 logger.error("%s", error)
                 errors.append(error)
                 continue
+
+            if recipient_confirmed:
+                address = data["email"]
+                domain = address.rsplit("@", 1)[-1].casefold()
+                if (not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}", address)
+                        or domain in {"example.com", "example.net", "example.org"}
+                        or domain.endswith((".test", ".invalid", ".localhost", ".example"))):
+                    errors.append(f"Customer {customer_id}: select a valid recipient address, not a reserved test address.")
+                    continue
 
             idempotency_key = f"outbound-customer-{customer_id}"
             claim = claim_outbound_operation(
@@ -300,6 +340,8 @@ def trigger_outbound_campaign(
                         f"Customer {customer_id}: Make previously accepted the operation, "
                         "but final delivery confirmation is still pending."
                     )
+                    if recipient_confirmed:
+                        error = f"Customer {customer_id}: previous send outcome is unconfirmed; reconciliation is required before another request."
                 elif claim.reason == "already_processing":
                     processing += 1
                     error = (
@@ -331,11 +373,20 @@ def trigger_outbound_campaign(
                 },
             }
 
+            if recipient_confirmed:
+                payload["automation"]["approval_scope"] = "selected_recipient"
+                payload["automation"]["fallback_email_body"] = fallback_campaign_email(
+                    customer=data, template_key=template_key,
+                    configuration=LLMConfiguration(), failure_category="empty_live_provider_output",
+                ).body
+
             try:
                 response = _post_with_retries(
                     webhook_url,
                     payload,
                     api_key=api_key,
+                    max_attempts=attempt_limit,
+                    request_timeout=request_timeout,
                     on_http_attempt=lambda http_attempt: record_http_attempt(
                         conn,
                         operation_key=idempotency_key,
@@ -354,18 +405,28 @@ def trigger_outbound_campaign(
                     conn,
                     operation_key=idempotency_key,
                     operation_attempt=claim.attempt_number,
-                    state="failed",
+                    state="provider_accepted" if recipient_confirmed else "failed",
                     error_code=f"request_{type(exc).__name__.casefold()}",
                 )
                 error = (
                     f"Customer {customer_id}: Make webhook request failed "
-                    f"after {MAX_WEBHOOK_ATTEMPTS} attempts ({type(exc).__name__})."
+                    f"after {attempt_limit} attempts ({type(exc).__name__})."
                 )
                 logger.error("Outbound webhook failed for customer %s", customer_id)
-                errors.append(error)
+                if recipient_confirmed:
+                    awaiting_confirmation += 1
+                    notices.append(f"Customer {customer_id}: send outcome is unconfirmed after a network error; no retry was made. Check Make execution history before any further send.")
+                else:
+                    errors.append(error)
                 continue
 
             acknowledgement = _classify_delivery_response(response, idempotency_key)
+            if (recipient_confirmed and not acknowledgement.confirmed
+                    and acknowledgement.state == "failed"
+                    and (200 <= response.status_code < 400 or response.status_code >= 500)):
+                acknowledgement = DeliveryAcknowledgement(
+                    "provider_accepted", error_code="unconfirmed_send_requires_reconciliation"
+                )
             record_delivery_state(
                 conn,
                 operation_key=idempotency_key,
@@ -382,6 +443,8 @@ def trigger_outbound_campaign(
                         f"{acknowledgement.state.replace('_', ' ')}; final delivery "
                         "confirmation is pending."
                     )
+                    if acknowledgement.error_code == "unconfirmed_send_requires_reconciliation":
+                        error = f"Customer {customer_id}: no valid final acknowledgement was received; send outcome is unconfirmed. Check Make execution history; another request is blocked."
                 elif acknowledgement.error_code and acknowledgement.error_code.startswith("http_"):
                     error = (
                         f"Customer {customer_id}: Make returned HTTP "
@@ -398,6 +461,8 @@ def trigger_outbound_campaign(
                     errors.append(error)
                 continue
 
+            if acknowledgement.content_source == "template_fallback":
+                notices.append(f"Customer {customer_id}: sent using the profile-based template because OpenRouter returned no usable email body.")
             cursor.execute(
                 """
                 UPDATE existing_customers

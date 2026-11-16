@@ -94,9 +94,19 @@ def fallback_campaign_email(
         raise ValueError("unknown_template")
     name = _value(customer, "name", "there")
     destination = _value(customer, "preferred_destination", "your next trip")
+    interests = _value(customer, "interests", "")
+    tier = _value(customer, "loyalty_tier", "")
+    booking_date = _value(customer, "last_booking_date", "")
+    context = ""
+    if tier:
+        context += f" Thank you for being part of our {tier} community."
+    if interests:
+        context += f" We can help you plan around your interests in {interests}."
+    if booking_date:
+        context += f" Your last recorded booking date was {booking_date}."
     subject = f"Planning inspiration for {destination}"
     body = (
-        f"Hello {name},\n\nWe would be happy to help with ideas for {destination}. "
+        f"Hello {name},\n\nWe would be happy to help with ideas for {destination}.{context} "
         "Reply when you are ready to plan, and our team will help with the next steps."
         "\n\nBest,\nSnatcho Travel Team"
     )

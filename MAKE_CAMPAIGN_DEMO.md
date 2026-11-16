@@ -1,5 +1,11 @@
 # Make + LLM + Gmail campaign preparation
 
+> Historical preparation record. For the current four-module Make workflow,
+> verified send evidence, profile fallback, caller arguments and remaining
+> limitations, read [docs/AUTOMATION_HANDOFF.md](docs/AUTOMATION_HANDOFF.md).
+> The HTTP 400 checkpoint below describes the superseded workflow; it must not
+> be treated as the current connection status or an instruction to replay tests.
+
 ## Verified Sprint 2 checkpoint
 
 The existing CRM webhook route returned HTTP 400 in two separately approved

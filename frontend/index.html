@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Set the palette before React/CSS load, including on a slow connection. -->
+    <style>
+      html { background: #f7f8f4; color-scheme: light; }
+      html[data-theme='dark'] { background: #101a15; color-scheme: dark; }
+    </style>
+    <script id="theme-bootstrap">
+      // Keep the preference key/resolution aligned with src/lib/theme/store.ts.
+      (() => {
+        let preference = null
+        try { preference = localStorage.getItem('analytical-crm:theme') } catch { /* Storage may be blocked. */ }
+        let dark = false
+        try { dark = window.matchMedia('(prefers-color-scheme: dark)').matches } catch { /* Light fallback. */ }
+        document.documentElement.setAttribute('data-theme', preference === 'light' || preference === 'dark' ? preference : dark ? 'dark' : 'light')
+      })()
+    </script>
+    <meta
+      name="description"
+      content="Analytical CRM, the Snatcho Labs workspace for sales, finance, and operations."
+    />
+    <title>Analytical CRM</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

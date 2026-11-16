@@ -1,0 +1,48 @@
+/* Operational workspace presentation only. The CEO dashboard has no workspace-page ancestor. */
+.workspace-page {
+  width: 100%;
+  max-width: 1240px;
+  min-width: 0;
+}
+.workspace-page :where(input:not([type='checkbox']):not([type='radio']), select, button) {
+  min-height: 44px;
+}
+.workspace-page :where(input, textarea, select) {
+  border-radius: 6px;
+}
+.workspace-page :where([role='region']) {
+  background: var(--color-paper);
+  max-width: 100%;
+}
+.workspace-page :where(table th) {
+  font-weight: 600;
+}
+.workspace-page :where(td:last-child) {
+  white-space: normal;
+}
+.workspace-page .workspace-section + .workspace-section {
+  margin-top: 28px;
+}
+.workspace-page .workspace-section:last-child {
+  border-bottom: 0;
+}
+.workspace-page .workspace-form-section {
+  display: grid;
+  gap: 20px;
+  border-bottom: 1px solid var(--color-line);
+  padding-bottom: 24px;
+}
+.workspace-page .workspace-form-section:last-of-type {
+  border-bottom: 0;
+}
+.workspace-page .workspace-form-section > h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+@media (max-width: 639px) {
+  .workspace-page :where(table th, table td) {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
