@@ -5,7 +5,7 @@ Branch: `integration/frontend-backend`. Frontend only. Stop after this phase for
 ## Confirmed integrations and unavailable outputs
 
 - `backend/apps/customers/urls.py`, `views.py`, `serializers.py`: existing customer list/retrieve/CRUD; CEO count uses pagination metadata.
-- `backend/apps/sales/urls.py`, `views.py`, `serializers.py`: existing lead list/CRUD and exact New/Contacted/Qualified/Won/Lost status filter.
+- `backend/apps/sales/urls.py`, `views.py`, `serializers.py`: existing prospect list/CRUD and exact New/Contacted/Qualified/Won/Lost status filter.
 - `backend/apps/core/pagination.py`: `page_size` is supported. CEO count calls request one row (`page=1&page_size=1`) and use **count**, never row length or a full-table download.
 - Existing Django session client, membership, RBAC and CRM-license checks remain authoritative. No organization IDs, unsupported period parameters or authentication tokens are added to URLs.
 - Finance, employee and integration analytics URL patterns are empty. Router examples inside docstrings are not APIs. Analytics views/serializers/services do not implement an accessible contract.
@@ -16,10 +16,10 @@ Branch: `integration/frontend-backend`. Frontend only. Stop after this phase for
 
 | Metric / view | Classification | Calculation / scope |
 | --- | --- | --- |
-| Customers, leads | LIVE | Current authenticated tenant pagination count from Django |
-| Lead distribution | LIVE | Five existing status-filter counts; all dates, current statuses |
-| Open leads | LIVE | New + Contacted + Qualified counts |
-| Won leads | LIVE | Current Won status count, not period conversion or revenue |
+| Customers, prospects | LIVE | Current authenticated tenant pagination count from Django |
+| Prospect distribution | LIVE | Five existing status-filter counts; all dates, current statuses |
+| Open prospects | LIVE | New + Contacted + Qualified counts |
+| Won prospects | LIVE | Current Won status count, not period conversion or revenue |
 | Revenue | BLOCKED | No financial API or approved revenue-recognition contract; shown unavailable |
 | Profit/margin | BLOCKED | No authoritative costs/profit API; no fabricated figure |
 | Period booked sales / booking count | DEMO | Sum/count of saved bookings dated within the selected inclusive range |
@@ -42,9 +42,9 @@ The activity period supports All saved dates (default), This month to date, Last
 
 **CRM counts, issued balances, department workload, coverage, queues and recent activity do not change with activity filters.** Current balances are not historical as-of reporting. Pending/rejected receipts are never verified collections. Collection dates are verification dates, not receipt dates or booking dates. These are explicit demo rules pending Nihar's production definitions.
 
-The live CRM panel sends seven bounded GETs: customer total, lead total and five lead-status counts. They are not one atomic snapshot. If the status sum differs from the lead total, derived open/won metrics and the distribution are suppressed until Refresh live CRM. Failed resources remain independent; an unavailable customer count does not invalidate successful lead counts. Explicit refresh reloads the counts; it does not generate demo records or start a repeated 403 retry loop.
+The live CRM panel sends seven bounded GETs: customer total, prospect total and five prospect-status counts. They are not one atomic snapshot. If the status sum differs from the prospect total, derived open/won metrics and the distribution are suppressed until Refresh live CRM. Failed resources remain independent; an unavailable customer count does not invalidate successful prospect counts. Explicit refresh reloads the counts; it does not generate demo records or start a repeated 403 retry loop.
 
-CEO identity is required for the dashboard. Demo workflow figures also require deal-read and payment-read access; invoice counts/balances/drill-downs additionally require invoice-read. Lead/customer widgets obey their resource permissions. Other roles retain Phase 1 role destinations. Invoice/payment review guards and independent-review checks are unchanged at drill-down destinations.
+CEO identity is required for the dashboard. Demo workflow figures also require deal-read and payment-read access; invoice counts/balances/drill-downs additionally require invoice-read. Prospect/customer widgets obey their resource permissions. Other roles retain Phase 1 role destinations. Invoice/payment review guards and independent-review checks are unchanged at drill-down destinations.
 
 ## Windows CMD startup
 
@@ -92,7 +92,7 @@ Do not run `npm run test:django` in this phase: its existing isolated harness ru
 | http://127.0.0.1:5173/connect/login | Django sign-in; server-controlled role |
 | http://127.0.0.1:5173/live/dashboard | CEO; resource permissions apply separately |
 | http://127.0.0.1:5173/live/crm | Customer-read; permitted users can create/edit |
-| http://127.0.0.1:5173/live/sales/leads?status=won | Lead-read; actual supported status filter |
+| http://127.0.0.1:5173/live/sales/leads?status=won | Prospect-read; actual supported status filter |
 | http://127.0.0.1:5173/live/sales | Sales/CEO deal permissions; demo bookings/payments |
 | http://127.0.0.1:5173/live/finance?view=payments | Accounts/CEO payment-read; independent approval permissions for decisions |
 | http://127.0.0.1:5173/live/finance?view=invoices | Accounts/CEO invoice permissions; independent reviewer for issue |
@@ -103,7 +103,7 @@ Use the existing fictional test organization, Sales, Accounts and CEO accounts. 
 
 ## Fictional KPI example
 
-For an isolated test (or compare deltas from existing organization totals), create one real customer `CEO Phase 3 Test` and three live leads with New, Qualified and Won statuses. Link the customer to these **demo** bookings:
+For an isolated test (or compare deltas from existing organization totals), create one real customer `CEO Phase 3 Test` and three live prospects with New, Qualified and Won statuses. Link the customer to these **demo** bookings:
 
 | Record | Fictional values |
 | --- | --- |
@@ -123,8 +123,8 @@ October activity: booked **1,000**, collections **0**. November activity: booked
 ## Numbered browser checks
 
 1. Sign in as CEO and open `/live/dashboard`. **Expected:** organization identity, distinct LIVE and DEMO sections, blocked Revenue and an analytics coverage explanation. No SunRaj figures appear as this tenant's results.
-2. Create the fictional customer/leads through existing live forms; return to CEO and choose Refresh live CRM. **Expected:** real API count increases. F12 Network shows customer/lead GETs with page_size=1, plus supported status queries; no financial/analytics request. Counts use full pagination totals.
-3. Select the Won/New/Qualified pipeline links. **Expected:** `/live/sales/leads?status=...` opens with the correct status selected and sends the supported filter. Edit a lead status, return and refresh counts to see the change. Existing customer detail/edit and lead relationships still work.
+2. Create the fictional customer/prospects through existing live forms; return to CEO and choose Refresh live CRM. **Expected:** real API count increases. F12 Network shows customer/prospect GETs with page_size=1, plus supported status queries; no financial/analytics request. Counts use full pagination totals.
+3. Select the Won/New/Qualified pipeline links. **Expected:** `/live/sales/leads?status=...` opens with the correct status selected and sends the supported filter. Edit a prospect status, return and refresh counts to see the change. Existing customer detail/edit and prospect relationships still work.
 4. As Sales, create the example bookings/receipts and submit once. As Accounts, verify/reject as above. Prepare invoice A; a different Accounts user/CEO issues it. **Expected:** Phase 2 guards, reasons, reviewer metadata, histories and final statuses remain intact.
 5. Return as CEO. **Expected:** the KPI calculations above agree with Sales and Accounts; no invoice B is silently invented, and pending/rejected amounts do not become collections.
 6. Change the demo period to custom October, then November. **Expected:** booking and collection activity change using their stated date bases; current receivables/queues/coverage/history and LIVE counts do not. Change the chart metric and inspect chronological month labels.
@@ -137,7 +137,7 @@ October activity: booked **1,000**, collections **0**. November activity: booked
 
 ## Negative tests and troubleshooting
 
-- Organization B must not see A's local balances, live customers/leads or financial detail IDs. A new organization has genuine zero demo totals, not a sample seed.
+- Organization B must not see A's local balances, live customers/prospects or financial detail IDs. A new organization has genuine zero demo totals, not a sample seed.
 - Without invoice-read, a CEO with only deal/payment read can see permitted booking/collection activity but no invoice counts, balances or invoice links. Without required financial read permissions, the workflow section is restricted. Custom permission sets need Sarvesh's supplied accounts/contracts; do not add a frontend role picker.
 - Offline → Refresh live CRM must show unavailable metrics, not zeros or demo fallback. Offline → Refresh access must block the protected shell until retry/sign-in. Reconnect and retry.
 - A revoked/expired CRM license may return 403. The live error remains visible without repeated automatic requests or demo substitution. Verify role/license with Sarvesh; frontend cannot grant access.

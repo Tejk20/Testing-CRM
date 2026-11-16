@@ -5,6 +5,7 @@ import { SkipLink } from '@/components/SkipLink.tsx'
 import { Badge } from '@/components/ui/Badge.tsx'
 import { RouteErrorBoundary } from '@/components/RouteErrorBoundary.tsx'
 import { env } from '@/config/env.ts'
+import { ThemeToggle } from '@/components/ThemeToggle.tsx'
 import type { OrganizationDraft } from '@/features/onboarding/types.ts'
 
 const steps = [
@@ -27,7 +28,7 @@ export function AuthLayout({ live = false }: { live?: boolean }) {
             <span aria-hidden="true" className="h-7 w-1 shrink-0 rounded-sm bg-accent" />
             <span><span className="block text-sm font-semibold tracking-tight">{env.appName}</span><span className="block text-xs text-muted">Snatcho Labs</span></span>
           </Link>
-          <Link to="/dashboard" className="shrink-0 rounded-sm text-xs font-medium text-ink-soft underline underline-offset-4 sm:text-sm">Explore demo</Link>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4"><ThemeToggle /><Link to="/dashboard" className="rounded-sm text-xs font-medium text-ink-soft underline underline-offset-4 sm:text-sm">Explore demo</Link></div>
         </div>
       </header>
 
@@ -41,7 +42,7 @@ export function AuthLayout({ live = false }: { live?: boolean }) {
               {steps.map((step, index) => (
                 <li key={step.path}>
                   <Link to={step.path} aria-current={activeStep === index ? 'step' : undefined} className="flex items-start gap-3 rounded-sm">
-                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium ${activeStep === index ? 'border-forest bg-forest text-paper' : 'border-line bg-paper text-muted'}`}>{index + 1}</span>
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium ${activeStep === index ? 'border-forest bg-forest text-on-brand' : 'border-line bg-paper text-muted'}`}>{index + 1}</span>
                     <span><span className={`block text-sm ${activeStep === index ? 'font-semibold text-ink' : 'font-medium text-ink-soft'}`}>{step.label}</span><span className="mt-1 block text-xs leading-5 text-muted">{step.description}</span></span>
                   </Link>
                 </li>

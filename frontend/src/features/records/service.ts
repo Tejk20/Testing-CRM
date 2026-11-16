@@ -25,13 +25,19 @@ export function decodeRecord(kind: ResourceKind, payload: unknown): BusinessReco
   if (kind === 'leads' && (!leadStatuses.includes(payload.status as LeadStatus)
     || !/^-?\d+(\.\d+)?$/.test(String(payload.estimated_value))
     || !(payload.assigned_to === null || isText(payload.assigned_to))
-    || !(payload.customer === null || isText(payload.customer)))) throw new ApiError('invalid-response', 'Invalid lead.')
+    || !(payload.customer === null || isText(payload.customer)))) throw new ApiError('invalid-response', 'Invalid prospect.')
   // The JSON fields have been checked above. Preserve decimal strings and nullable relations.
   return payload as BusinessRecord
 }
 export function createRecordsService<Kind extends ResourceKind>(client: ApiClient, kind: Kind) {
   const path = '/api/v1/' + kind + '/'
   const decode = (value: unknown) => decodeRecord(kind, value) as RecordFor<Kind>
+  function decodeIdentity(payload: unknown, id: string) {
+    const record = decode(unwrapDjango(payload))
+    const matches = isUuid(id) && isUuid(record.id) ? id.toLowerCase() === record.id.toLowerCase() : id === record.id
+    if (!matches) throw new ApiError('invalid-response', 'The response does not match the requested record identity.')
+    return record
+  }
   function body(input: RecordInput) {
     const fields = kind === 'customers' ? customerFields : [...leadFields, 'customer', 'assigned_to']
     return Object.fromEntries(fields.filter((field) => field in input).map((field) => {
@@ -54,14 +60,14 @@ export function createRecordsService<Kind extends ResourceKind>(client: ApiClien
         (payload) => decodeDjangoPage(payload, decode), options)
     },
     retrieve(id: string, options?: ServiceRequestOptions) {
-      return client.request({ path: path + encodeURIComponent(id) + '/', method: 'GET' }, (payload) => decode(unwrapDjango(payload)), options)
+      return client.request({ path: path + encodeURIComponent(id) + '/', method: 'GET' }, (payload) => decodeIdentity(payload, id), options)
     },
     create(input: RecordInput, options?: ServiceRequestOptions) {
       return client.request({ path, method: 'POST', json: body(input) }, (payload) => decode(unwrapDjango(payload)), options)
     },
     update(id: string, input: RecordInput, options?: ServiceRequestOptions) {
       return client.request({ path: path + encodeURIComponent(id) + '/', method: 'PATCH', json: body(input) },
-        (payload) => decode(unwrapDjango(payload)), options)
+        (payload) => decodeIdentity(payload, id), options)
     },
   }
 }

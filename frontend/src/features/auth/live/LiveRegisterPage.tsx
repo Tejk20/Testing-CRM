@@ -23,7 +23,7 @@ export function LiveRegisterPage() {
     <PageFrame title="Register your organization" description="Create an organization and its CEO account in the connected backend." showStageNote={false}>
       {form.result ? <div className="space-y-5">
         <FormNotice focusOnMount>Organization created: {form.result.organization.name}. {form.result.connected ? 'Your account is signed in.' : 'Account verification could not finish. Sign in using the account you just created; do not register it again.'}</FormNotice>
-        <Link to={form.result.connected && identity ? '/live/dashboard' : '/connect/login'} className="inline-flex min-h-11 items-center rounded-md bg-forest px-4 py-2 text-sm font-medium text-paper">{form.result.connected && identity ? 'Open organization workspace' : 'Go to sign in'}</Link>
+        <Link to={form.result.connected && identity ? '/live/dashboard' : '/connect/login'} className="inline-flex min-h-11 items-center rounded-md bg-forest px-4 py-2 text-sm font-medium text-on-brand">{form.result.connected && identity ? 'Open organization workspace' : 'Go to sign in'}</Link>
       </div> : <form noValidate onSubmit={form.handleSubmit} aria-busy={form.pending}>
         <fieldset disabled={form.pending} className="space-y-5">
           <legend className="sr-only">Organization registration</legend>

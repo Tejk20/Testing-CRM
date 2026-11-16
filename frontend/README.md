@@ -1,6 +1,8 @@
 # Analytical CRM frontend
 
-Web client for **Analytical CRM**, developed by **Snatcho Labs**. The existing **SunRaj Travels demo** and account/onboarding previews are preserved. Separate live routes connect to the locally supplied Django authentication, customer and lead APIs. Live organization data never uses the SunRaj sample dashboard.
+The CRM interface uses **Prospect / Prospects**, including CEO metrics and Sales workflows. Django's internal `Lead` model, `leads` resource/permissions, `/api/v1/leads/` API and legacy `/live/sales/leads` compatibility route retain their existing names. User-entered record names and stored data are not renamed.
+
+Web client for **Analytical CRM**, developed by **Snatcho Labs**. The existing **SunRaj Travels demo** and account/onboarding previews are preserved. Separate live routes connect to the locally supplied Django authentication, customer and prospect APIs. Live organization data never uses the SunRaj sample dashboard.
 
 The Streamlit prototype at the repository root is separate and is not used by this app.
 
@@ -8,11 +10,11 @@ Frontend stability: booking/payment/invoice IDs now use a lazy secure UUID helpe
 
 Final Sprint 2 merge review: Django now contains Deal/DealPayment models and internal payment services, but no registered deal/payment APIs or serializers. Existing live auth/CRM and the tested browser-only financial flow are preserved; no new live financial connection is claimed. [Consolidated deliverables, backend findings, validation and Windows manual guide](docs/sprint-2-final-integration.md).
 
-Integration Phase 1 adds permission-based role homes, access revalidation, live customer details and supported lead relationships, plus optional real-customer references on local demo bookings. [Phase 1 Windows CMD setup and manual tests](docs/integration-phase-1-testing.md).
+Integration Phase 1 adds permission-based role homes, access revalidation, live customer details and supported prospect relationships, plus optional real-customer references on local demo bookings. [Phase 1 Windows CMD setup and manual tests](docs/integration-phase-1-testing.md).
 
 Integration Phase 2 extends Accounts with separate invoice preparation/review, issued receivables and customer financial history. All financial records remain browser-only; Django finance routes are empty. Existing payment reviews and Sales synchronization are reused. [Phase 2 behavior, startup commands and manual tests](docs/integration-phase-2-accounts-testing.md). This phase stops for manual testing and makes no new CEO integration changes.
 
-Integration Phase 3 extends `/live/dashboard` with live Django lead-status counts/drill-downs, separate dated browser-demo booking/collection charts, issued receivables using Phase 2 calculations, and source-labelled department workload. Revenue/profit/employee performance and Nihar analytics remain blocked without APIs. [Phase 3 metric definitions, Windows startup and manual tests](docs/integration-phase-3-ceo-testing.md). No demo money becomes an authoritative live or analytical total.
+Integration Phase 3 extends `/live/dashboard` with live Django prospect-status counts/drill-downs, separate dated browser-demo booking/collection charts, issued receivables using Phase 2 calculations, and source-labelled department workload. Revenue/profit/employee performance and Nihar analytics remain blocked without APIs. [Phase 3 metric definitions, Windows startup and manual tests](docs/integration-phase-3-ceo-testing.md). No demo money becomes an authoritative live or analytical total.
 
 ## Stack
 
@@ -77,16 +79,16 @@ Set `VITE_API_BASE_URL` to the Django **origin** (for example `http://127.0.0.1:
 | `/live/crm` | Paginated customer list, create and edit |
 | `/live/crm/:customerId` | Django customer retrieve/details and permitted editing; unavailable/forbidden states |
 | `/live/sales` | Live CRM counts/links plus organization-scoped local demo bookings, payments and Accounts submission |
-| `/live/sales/leads` | Existing paginated lead list, status filter, create and edit |
+| `/live/sales/leads` | Existing paginated prospect list, status filter, create and edit |
 | `/live/finance` | Organization-scoped demo payment reviews, invoice queue/preparation/statuses, issued receivables and customer financial history |
 
-Services use the actual `/api/v1/auth/login/`, `register-organization/`, `refresh/`, `me/`, `/api/v1/customers/` and `/api/v1/leads/` routes. Customer/lead edits use PATCH detail routes. Envelopes, pagination and snake_case fields come from Django's views/serializers. Decimal lead values remain strings; no currency is inferred.
+Services use the actual `/api/v1/auth/login/`, `register-organization/`, `refresh/`, `me/`, `/api/v1/customers/` and `/api/v1/leads/` routes. Customer/prospect edits use PATCH detail routes. Envelopes, pagination and snake_case fields come from Django's views/serializers. Decimal prospect values remain strings; no currency is inferred.
 
 Access and rotating refresh tokens stay **in memory**, never localStorage/sessionStorage. Identity is established only after `/me/` succeeds. Concurrent expired GET requests share one refresh, re-fetch `/me/`, then retry once. Mutations are never replayed; a 401 requires another sign-in. Access is also rechecked on tab focus/visibility, once per visible minute, manually through Refresh access, and after 403 responses. Protected content is hidden while access is unconfirmed; network failures show retry/sign-out. Changed permissions discard protected forms/data; unchanged permissions retain forms. Local sign-out cancels requests and discards tokens without revoking server JWTs; no logout endpoint exists. Reload requires another sign-in.
 
 Multiple-organization login returns choices without creating a session. Selecting one requires re-entering credentials and another login with `organization_id`. There is no organization-list/switch endpoint. The backend models Organization as the tenant; no company/workspace IDs are invented.
 
-Create/edit controls follow `/me/` permissions. Django remains authoritative for membership, RBAC and CRM licensing. Errors do not fall back to mock records. Leads can link a tenant-scoped customer, assign to the verified current user, clear assignment, or preserve an existing assignee. Other employee selection needs an organization-user API. Unchanged relationships are omitted from PATCH; explicit clearing sends null. Delete screens and broader server-backed sales workflows remain pending. CEO/Sales/Accounts/Operations/Admin sign in to dashboard/sales/finance/operations/settings respectively when allowed; known permitted deep links are restored after authentication. Admin/Operations workspaces explicitly identify missing backend functions and never infer organization ownership from a business role.
+Create/edit controls follow `/me/` permissions. Django remains authoritative for membership, RBAC and CRM licensing. Errors do not fall back to mock records. Prospects can link a tenant-scoped customer, assign to the verified current user, clear assignment, or preserve an existing assignee. Other employee selection needs an organization-user API. Unchanged relationships are omitted from PATCH; explicit clearing sends null. Delete screens and broader server-backed sales workflows remain pending. CEO/Sales/Accounts/Operations/Admin sign in to dashboard/sales/finance/operations/settings respectively when allowed; known permitted deep links are restored after authentication. Admin/Operations workspaces explicitly identify missing backend functions and never infer organization ownership from a business role.
 
 Registration creates real records. If registration succeeds but `/me/` fails, the UI directs the user to sign in rather than register again. If a request is interrupted, check sign-in before retrying registration. Recovery, invitations and additional-company onboarding have no current API.
 
@@ -94,7 +96,7 @@ See [Django integration evidence and verification](docs/django-integration.md).
 
 Sprint 2 Phase 3 scope, persistence, demo permissions and pending booking/payment contracts: [Sales to Accounts workflow](docs/sprint-2-sales.md). Bookings, Cash/UPI/Online receipt recording, Accounts submission and verification operate only on shared localStorage state; they make no Django or payment-provider requests. Accounts decisions and reasons appear in Sales. Authorized reviewers cannot decide receipts they recorded or submitted, and Sales roles cannot verify. Existing Phase 2 records remain readable. Each organization starts empty.
 
-Sprint 2 Phase 4 completes browser-demo CEO visibility at `/live/dashboard`: booking totals, submitted/pending/verified/rejected receipts, verified value, outstanding, coverage, recent activity and permission-checked detail navigation. It requires the CEO role plus booking/payment read permissions and uses the same organization-scoped store without writing new records or seeding data. Real Django lead/customer counts stay in a distinct panel; financial analytics APIs remain pending. [Phase 4 behavior, validation and files](docs/sprint-2-ceo.md).
+Sprint 2 Phase 4 completes browser-demo CEO visibility at `/live/dashboard`: booking totals, submitted/pending/verified/rejected receipts, verified value, outstanding, coverage, recent activity and permission-checked detail navigation. It requires the CEO role plus booking/payment read permissions and uses the same organization-scoped store without writing new records or seeding data. Real Django prospect/customer counts stay in a distinct panel; financial analytics APIs remain pending. [Phase 4 behavior, validation and files](docs/sprint-2-ceo.md).
 
 ## Authentication and organization UI preview
 
@@ -172,4 +174,4 @@ Pending decisions are tracked separately:
 - **Nihar:** see the separate [analytics dependency document](docs/analytics-dependencies.md).
 - **Tejas:** automation/event contracts when those features are scheduled.
 
-Live authentication and customer/lead list/create/edit, customer details and supported relationships connect to Django. Demo bookings can retain a live customer ID/name snapshot without creating server bookings; legacy free-text records are preserved. Existing authentication/onboarding **UI previews** remain available. Billing, user/permission administration, company switching, operational work and authoritative financial analytics remain pending. Python/Streamlit/backend files are untouched. Backend tenant isolation and permissions remain authoritative.
+Live authentication and customer/prospect list/create/edit, customer details and supported relationships connect to Django. Demo bookings can retain a live customer ID/name snapshot without creating server bookings; legacy free-text records are preserved. Existing authentication/onboarding **UI previews** remain available. Billing, user/permission administration, company switching, operational work and authoritative financial analytics remain pending. Python/Streamlit/backend files are untouched. Backend tenant isolation and permissions remain authoritative.

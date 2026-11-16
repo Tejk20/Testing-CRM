@@ -32,7 +32,7 @@ export function OrganizationOnboardingPage({ service = demoOrganizationService }
             <div><dt className="text-xs text-muted">First company</dt><dd className="mt-1 break-words font-medium">{form.result.draft.company.name}</dd></div>
             <div className="grid grid-cols-2 gap-4"><div><dt className="text-xs text-muted">Currency</dt><dd className="mt-1">{form.result.draft.company.currency}</dd></div><div><dt className="text-xs text-muted">Time zone</dt><dd className="mt-1 break-words">{form.result.draft.company.timeZone}</dd></div></div>
           </dl>
-          <Link to="/workspaces" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-paper hover:bg-forest/90">Choose a workspace preview</Link>
+          <Link to="/workspaces" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand hover:bg-forest/90">Choose a workspace preview</Link>
           <button type="button" onClick={form.reset} className="rounded-sm text-sm font-medium text-ink-soft underline underline-offset-4">Edit draft details</button>
         </div>
       ) : (

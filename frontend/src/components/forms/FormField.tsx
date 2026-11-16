@@ -19,7 +19,7 @@ function FieldText({ id, hint, error }: FieldProps) {
 }
 
 function inputClass(error?: string, hasAction = false) {
-  return `mt-2 block w-full min-w-0 rounded-md border bg-paper px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 disabled:bg-canvas disabled:opacity-70 ${error ? 'border-danger' : 'border-line'} ${hasAction ? 'pr-12' : ''}`
+  return `mt-2 block w-full min-w-0 rounded-md border bg-paper px-3 py-2.5 text-sm text-ink placeholder:text-muted disabled:bg-canvas disabled:opacity-70 ${error ? 'border-danger' : 'border-control'} ${hasAction ? 'pr-12' : ''}`
 }
 
 export function TextField({ id, label, hint, error, ...input }: TextFieldProps) {
@@ -39,7 +39,7 @@ export function PasswordField({ id, label, hint, error, ...input }: Omit<TextFie
       <label htmlFor={id} className="block text-sm font-medium text-ink-soft">{label}</label>
       <div className="relative">
         <input {...input} id={id} type={visible ? 'text' : 'password'} aria-invalid={!!error} aria-describedby={descriptionIds({ id, label, hint, error })} className={inputClass(error, true)} />
-        <button type="button" aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-pressed={visible} aria-controls={id} onClick={() => setVisible((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted hover:text-ink">
+        <button type="button" disabled={input.disabled} aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-pressed={visible} aria-controls={id} onClick={() => setVisible((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted hover:text-ink">
           {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
         </button>
       </div>

@@ -6,11 +6,11 @@ Status: **pending confirmation**. Current demo calculations are reference behavi
 
 Inspected: `engine/dataset.py:dashboard_frames` exposes period-filtered vertical/service/staff/quality/customer frames to Python; `engine/comparison_engine.py` provides monthly sales/profit series, MoM/YoY profit comparisons and history readiness. Missing earlier periods remain unavailable; data is not interpolated. `app.py` uses these Python outputs directly. The forecasting module does not implement a callable forecast. Django's analytics URLs/views/serializers/services provide no supported HTTP endpoint. Therefore **no Nihar analytics is connected in React**; the existing `createApiDashboardService` stays unbound and `/dashboard` retains its separate sample.
 
-The new live CEO panel calls only existing Django customer/lead/status count contracts. These are LIVE operational CRM snapshots, not Nihar outputs or financial calculations. No currency is inferred from lead estimates, and no employee ranking, recognized revenue, profit or comparable-period growth is invented.
+The new live CEO panel calls only existing Django customer/prospect/status count contracts. These are LIVE operational CRM snapshots, not Nihar outputs or financial calculations. No currency is inferred from prospect estimates, and no employee ranking, recognized revenue, profit or comparable-period growth is invented.
 
 | Phase 3 metric | Source and rule |
 | --- | --- |
-| Customer/lead totals, current status counts | LIVE: API pagination count; Open = New + Contacted + Qualified; Won = current Won count |
+| Customer/prospect totals, current status counts | LIVE: API pagination count; Open = New + Contacted + Qualified; Won = current Won count |
 | Period booked sales/count | DEMO: sum/count of saved bookings whose booking date is in the inclusive selected range |
 | Period verified collections/count | DEMO: sum/count of currently verified receipts whose final verification date is in the selected range, using device-local date |
 | Monthly activity chart | DEMO: group those dated booking/verification events by month; no interpolated months; latest 12 observed months shown, KPI totals retain the full selected range |

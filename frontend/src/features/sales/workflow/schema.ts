@@ -32,8 +32,10 @@ export function decodeDemoSales(raw: string | null, organizationId: string): Dem
       || !amount(item.amountPaise) || typeof item.date !== 'string' || !validDate(item.date)
       || !notes(item.notes) || !timestamp(item.createdAt) || !storageText(item.createdBy, 128)) return unreadable()
     if (item.customerId != null && (typeof item.customerId !== 'string' || !isUuid(item.customerId))) return unreadable()
+    if (item.prospectId != null && (typeof item.prospectId !== 'string' || !isUuid(item.prospectId) || !timestamp(item.confirmedAt))) return unreadable()
+    if (item.prospectId == null && item.confirmedAt != null) return unreadable()
     ids.add(String(item.id))
-    const booking = { ...item, customerId: item.customerId ?? null } as DemoBooking
+    const booking = { ...item, customerId: item.customerId ?? null, prospectId: item.prospectId ?? null, confirmedAt: item.confirmedAt ?? null } as DemoBooking
     bookings.push(booking)
     bookingMap.set(booking.id, booking)
   }

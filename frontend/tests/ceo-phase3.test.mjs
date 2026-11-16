@@ -69,6 +69,7 @@ test('non-CEO and absent resource capabilities produce restricted metrics withou
   assert.equal(calls.length, 1)
   assert.equal(result.customers.value, 120)
   assert.equal(result.leads.state, 'restricted')
+  assert.equal(result.leads.message, 'Current CEO and prospect-read access is required.')
 })
 
 test('customer and lead failures remain independent and never fall back to demo or zero', async () => {

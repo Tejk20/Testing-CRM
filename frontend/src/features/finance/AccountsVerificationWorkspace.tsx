@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router'
 import { Badge } from '@/components/ui/Badge.tsx'
 import { DataState } from '@/components/ui/DataState.tsx'
 import { DataTable, type TableColumn } from '@/components/ui/DataTable.tsx'
-import { MetricCard } from '@/components/ui/MetricCard.tsx'
 import { SectionCard } from '@/components/ui/SectionCard.tsx'
 import { SelectField, TextField } from '@/components/forms/FormField.tsx'
 import { FormNotice } from '@/components/forms/FormNotice.tsx'
@@ -70,13 +69,11 @@ export function AccountsVerificationWorkspace() {
   ]
   return <div className="space-y-6">
     {notice && <FormNotice focusOnMount>{notice}</FormNotice>}
-    <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Demo Accounts review KPIs">
-      <MetricCard label="Pending review" value={formatNumber(totals.pending)} description="Submitted receipts awaiting a decision" />
-      <MetricCard label="Verified receipts" value={formatNumber(totals.verified)} description="Approved in this browser-only workflow" />
-      <MetricCard label="Rejected receipts" value={formatNumber(totals.rejected)} description="Reasons retained in the audit history" />
-      <MetricCard label="Verified amount" value={money(totals.verifiedPaise)} description="Demo-approved INR receipts, not live revenue" />
+    {selectedId && <button type="button" disabled={busy} onClick={() => { setSelectedId(null); setDecision(null) }} className="min-h-11 rounded-sm text-sm font-medium underline disabled:opacity-40">Back to payment reviews</button>}
+    {!selectedId && <><dl className="grid gap-5 border-b border-line pb-6 sm:grid-cols-2 xl:grid-cols-4" aria-label="Demo Accounts review KPIs">
+      {[['Pending review', formatNumber(totals.pending)], ['Verified receipts', formatNumber(totals.verified)], ['Rejected receipts', formatNumber(totals.rejected)], ['Verified amount', money(totals.verifiedPaise)]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted">{label}</dt><dd className="mt-2 text-xl font-semibold tabular-nums">{value}</dd></div>)}
     </dl>
-    <SectionCard title="Payment reviews" description="Review submitted receipts and inspect completed decisions. KPIs cover all submitted records." action={<Badge>{rows.length} shown</Badge>}>
+    <SectionCard appearance="section" title="Payment reviews" description="Review submitted receipts and inspect completed decisions. KPIs cover all submitted records." action={<Badge>{rows.length} shown</Badge>}>
       <div className="space-y-5">
         <fieldset disabled={busy} className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_200px_160px_auto]">
           <legend className="sr-only">Payment review filters</legend>
@@ -89,11 +86,10 @@ export function AccountsVerificationWorkspace() {
         {rows.length ? <DataTable caption="Organization-scoped demo payment reviews" rows={rows} columns={columns} rowKey={(payment) => payment.id} />
           : <DataState kind="empty" title="No payments in this view" description="Change the filters or wait for Sales to submit a payment." />}
       </div>
-    </SectionCard>
+    </SectionCard></>}
     {selectedId && !selected && <DataState kind="empty" title="Payment unavailable" description="The requested submission is unavailable in this organization. Choose a submitted payment from the list." />}
-    {selected && booking && summary && <div ref={details} tabIndex={-1} className="scroll-mt-5 rounded-lg focus-visible:outline-2 focus-visible:outline-forest" aria-label="Selected payment details"><SectionCard title={'Payment details · ' + paymentReference(selected)} description={booking.title} action={<PaymentStatusBadge status={selected.status} />}>
+    {selected && booking && summary && <div ref={details} tabIndex={-1} className="scroll-mt-5 rounded-lg focus-visible:outline-2 focus-visible:outline-focus" aria-label="Selected payment details"><SectionCard appearance="section" title={'Payment details · ' + paymentReference(selected)} description={booking.title} action={<PaymentStatusBadge status={selected.status} />}>
       <div className="space-y-5">
-        <button type="button" disabled={busy} onClick={() => { setSelectedId(null); setDecision(null) }} className="rounded-sm text-sm underline underline-offset-4 disabled:opacity-40">Close payment details</button>
         <div className="grid gap-6 lg:grid-cols-2">
           <section aria-label="Payment information" className="space-y-3 rounded-md border border-line p-4">
             <h3 className="text-sm font-semibold">Payment information</h3>
@@ -116,7 +112,7 @@ export function AccountsVerificationWorkspace() {
         </div>
         {selected.decision && <section aria-label="Decision metadata" className="space-y-2 rounded-md border border-line bg-canvas p-4 text-sm"><h3 className="font-semibold">Decision recorded</h3><p><ActorLabel actor={selected.decision.by} /> · <time dateTime={selected.decision.at}>{formatWorkflowTime(selected.decision.at)}</time></p><p className="text-xs text-muted">{selected.decision.outcome === 'rejected' ? 'Rejection reason' : 'Decision note'}</p><p className="whitespace-pre-wrap break-words">{selected.decision.reason || 'No note provided.'}</p></section>}
         {decision ? <VerificationForm key={selected.id + decision} payment={selected} outcome={decision} onDone={decided} onCancel={() => setDecision(null)} onBusy={setBusy} />
-          : selected.status === 'pending-accounts' && (block ? <FormNotice>{block}</FormNotice> : <div className="flex flex-wrap gap-3"><button type="button" onClick={() => setDecision('verified')} className="min-h-11 rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-paper">Approve payment</button><button type="button" onClick={() => setDecision('rejected')} className="min-h-11 rounded-md border border-danger/30 px-4 py-2.5 text-sm font-medium text-danger">Reject payment</button></div>)}
+          : selected.status === 'pending-accounts' && (block ? <FormNotice>{block}</FormNotice> : <div className="flex flex-wrap gap-3"><button type="button" onClick={() => setDecision('verified')} className="min-h-11 rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand">Approve payment</button><button type="button" onClick={() => setDecision('rejected')} className="min-h-11 rounded-md border border-danger/30 px-4 py-2.5 text-sm font-medium text-danger">Reject payment</button></div>)}
         <AuditHistory data={data} bookingId={booking.id} paymentId={selected.id} />
       </div>
     </SectionCard></div>}

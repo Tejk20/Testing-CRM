@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Outlet } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { SkipLink } from '@/components/SkipLink.tsx'
 import { Sidebar } from '@/layouts/Sidebar.tsx'
 import { Topbar } from '@/layouts/Topbar.tsx'
 import { RouteErrorBoundary } from '@/components/RouteErrorBoundary.tsx'
 
 export function AppShell() {
+  const { pathname } = useLocation()
+  const dashboard = /^\/(?:live\/)?dashboard\/?$/.test(pathname)
   // ── Mobile drawer state ──────────────────────────────────────────────────
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -47,13 +49,13 @@ export function AppShell() {
         content is wider than the available space (e.g. wide data tables).
         `flex-1` fills the remaining width beside the sidebar.
       */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div inert={sidebarOpen || undefined} className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar onMenuClick={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
 
         <main
           id="main"
           tabIndex={-1}
-          className="flex-1 overflow-y-auto px-6 py-8 outline-none"
+          className={dashboard ? 'flex-1 overflow-y-auto px-6 py-8 outline-none' : 'min-w-0 flex-1 overflow-y-auto px-4 py-6 outline-none sm:px-6 sm:py-8'}
         >
           <RouteErrorBoundary><Outlet /></RouteErrorBoundary>
         </main>

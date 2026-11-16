@@ -22,22 +22,23 @@ export function PaymentForm({ bookingId, onSaved, onCancel }: { bookingId: strin
     onSuccess: onSaved, getErrorMessage: workflowErrorMessage,
   })
   const selected = bookings.find((booking) => booking.id === form.values.bookingId)
-  return <SectionCard title="Record payment" description="Record a receipt for an existing demo booking. This does not collect money.">
+  return <SectionCard appearance="section" title="Record payment" description="Record a receipt for an existing demo booking. This does not collect money.">
     <form noValidate onSubmit={form.handleSubmit} aria-busy={form.pending}>
       <fieldset disabled={form.pending} className="space-y-4">
         <legend className="sr-only">Payment details</legend>
         {form.hasErrors && <FormNotice kind="error">Please correct the highlighted fields.</FormNotice>}
         {form.submitError && <FormNotice kind="error">{form.submitError}</FormNotice>}
-        <SelectField id="payment-booking" name="bookingId" label="Linked booking" required autoFocus value={form.values.bookingId} error={form.errors.bookingId} onChange={(event) => form.setValue('bookingId', event.target.value)}>
-          <option value="">Choose a booking</option>{bookings.filter((booking) => bookingSummary(booking, payments).remainingPaise > 0 || booking.id === form.values.bookingId).map((booking) => <option key={booking.id} value={booking.id}>{bookingReference(booking)} · {booking.title} · {booking.customer}</option>)}
+        <section className="workspace-form-section" aria-label="Payment booking"><h3>Booking and balance</h3><SelectField id="payment-booking" name="bookingId" label="Linked booking" required autoFocus value={form.values.bookingId} error={form.errors.bookingId} onChange={(event) => form.setValue('bookingId', event.target.value)}>
+          <option value="">Choose a booking</option>{bookings.filter((booking) => (!booking.prospectId || !!booking.customerId) && (bookingSummary(booking, payments).remainingPaise > 0 || booking.id === form.values.bookingId)).map((booking) => <option key={booking.id} value={booking.id}>{bookingReference(booking)} · {booking.title} · {booking.customer}</option>)}
         </SelectField>
         {selected && <p className="text-sm text-muted">Remaining balance: <strong className="font-medium text-ink">{formatCurrency(bookingSummary(selected, payments).remainingPaise / 100, 'INR', 2)}</strong>. Partial payments are allowed.</p>}
-        <div className="grid gap-4 sm:grid-cols-2">
+        </section>
+        <section className="workspace-form-section" aria-label="Receipt information"><h3>Receipt information</h3><div className="grid gap-5 sm:grid-cols-2">
           <TextField id="payment-amount" name="amount" label="Payment amount (INR)" required inputMode="decimal" placeholder="0.00" value={form.values.amount} error={form.errors.amount} onChange={(event) => form.setValue('amount', event.target.value)} />
           <SelectField id="payment-method" name="method" label="Payment method" required value={form.values.method} error={form.errors.method} onChange={(event) => { form.setValue('method', event.target.value); form.setValue('reference', '') }}>{Object.entries(paymentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SelectField>
           <TextField id="payment-date" name="date" label="Payment date" type="date" max={todayDate()} required value={form.values.date} error={form.errors.date} onChange={(event) => form.setValue('date', event.target.value)} />
           {form.values.method !== 'cash' && <TextField id="payment-reference" name="reference" label="Transaction reference" required maxLength={120} value={form.values.reference} error={form.errors.reference} onChange={(event) => form.setValue('reference', event.target.value)} />}
-        </div>
+        </div></section>
         <TextAreaField id="payment-notes" name="notes" label="Notes" maxLength={2000} value={form.values.notes} error={form.errors.notes} onChange={(event) => form.setValue('notes', event.target.value)} />
         <div className="flex flex-wrap items-center gap-4"><div className="min-w-44"><SubmitButton pending={form.pending} pendingLabel="Saving payment…">Save payment</SubmitButton></div><button type="button" onClick={onCancel} className="rounded-sm text-sm underline underline-offset-4">Cancel</button></div>
       </fieldset>
