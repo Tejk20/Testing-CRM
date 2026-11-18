@@ -1,5 +1,6 @@
 import type { Identity } from '../../auth/live/types.ts'
 import { hasPermission } from '../../auth/live/session.ts'
+import { isUuid } from '../../records/service.ts'
 import type { ServiceRequestOptions } from '../../../lib/api/client.ts'
 import { SecureIdError } from '../../../lib/browser/uuid.ts'
 import { throwIfAborted } from '../../../lib/browser/abort.ts'
@@ -84,15 +85,30 @@ export function createDemoSalesStore(config: Config) {
         if (Object.keys(errors).length) throw new DemoWorkflowError(Object.values(errors)[0])
         if (!text(requestId, 128)) throw new DemoWorkflowError('A submission identifier is required.')
         if (values.customerId && !hasPermission(identity, 'customers', 'read')) throw new DemoWorkflowError('Customer read permission is required to link a live customer.')
-        const fields = { customer: values.customer.trim(), customerId: values.customerId ?? null, title: values.title.trim(), amountPaise: parseAmount(values.amount)!, date: values.date, notes: values.notes.trim() }
+        if (values.prospectId && !hasPermission(identity, 'leads', 'read')) throw new DemoWorkflowError('Prospect read permission is required.')
+        const fields = { customer: values.customer.trim(), customerId: values.customerId ?? null, prospectId: values.prospectId ?? null, title: values.title.trim(), amountPaise: parseAmount(values.amount)!, date: values.date, notes: values.notes.trim() }
         const existing = data.bookings.find((item) => item.id === requestId)
         if (existing) {
           if (Object.entries(fields).some(([field, value]) => existing[field as keyof DemoBooking] !== value)) throw new DemoWorkflowError('This submission was already used. Start a new booking.')
           return existing
         }
-        const booking = { id: requestId, ...fields, createdAt: now().toISOString(), createdBy: identity.user.id }
+        const at = now().toISOString()
+        const booking = { id: requestId, ...fields, confirmedAt: values.prospectId ? at : null, createdAt: at, createdBy: identity.user.id }
         data.bookings.unshift(booking)
         data.audit.push(makeAudit('booking-created', booking.id, null, booking.createdAt, actorSnapshot(identity)))
+        return booking
+      }, options)
+    },
+    linkBookingCustomer(bookingId: string, prospectId: string, customerId: string, customerName: string, options?: ServiceRequestOptions) {
+      return transact('record', (data, identity) => {
+        if (!hasPermission(identity, 'customers', 'read') || !hasPermission(identity, 'leads', 'update')) throw new DemoWorkflowError('Prospect update and customer read permissions are required.')
+        const booking = data.bookings.find((item) => item.id === bookingId)
+        if (!booking || booking.prospectId !== prospectId || !booking.confirmedAt) throw new DemoWorkflowError('A confirmed booking for this prospect is required.')
+        if (!isUuid(customerId) || !customerName.trim() || customerName.length > 200) throw new DemoWorkflowError('A valid live customer is required.')
+        if (booking.customerId && booking.customerId !== customerId) throw new DemoWorkflowError('This booking is already linked to another customer. It was not overwritten.')
+        if (booking.customerId === customerId) return booking
+        booking.customerId = customerId
+        booking.customer = customerName
         return booking
       }, options)
     },
@@ -118,6 +134,8 @@ export function createDemoSalesStore(config: Config) {
     submitToAccounts(bookingId: string, options?: ServiceRequestOptions) {
       return transact('submit', (data, identity) => {
         if (!data.bookings.some((booking) => booking.id === bookingId)) throw new DemoWorkflowError('This booking is unavailable in your organization.')
+        const booking = data.bookings.find((item) => item.id === bookingId)!
+        if (booking.prospectId && !booking.customerId) throw new DemoWorkflowError('Link this prospect booking to a live customer before submitting payments.')
         const eligible = data.payments.filter((payment) => payment.bookingId === bookingId && payment.status === 'recorded')
         if (!eligible.length) throw new DemoWorkflowError('There are no new payments to submit. Existing submissions remain in the queue.')
         for (const payment of eligible) {

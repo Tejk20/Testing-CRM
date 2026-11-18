@@ -13,7 +13,7 @@ import {
 import { NavLink, useLocation } from 'react-router'
 import { moduleRoutes, type ModulePath } from '@/config/routes.ts'
 import { useLiveSession } from '@/features/auth/live/context.ts'
-import { canAccessModule } from '@/features/auth/live/moduleAccess.ts'
+import { liveNavigation } from '@/features/auth/live/moduleAccess.ts'
 
 const iconMap: Record<ModulePath, typeof LayoutDashboard> = {
   '/dashboard': LayoutDashboard,
@@ -46,27 +46,30 @@ export function ModuleNav({
 
   const visibleRoutes = isLive
     ? identity
-      ? moduleRoutes.filter((route) =>
-          canAccessModule(identity, route.path),
-        )
+      ? liveNavigation(identity)
       : []
     : moduleRoutes
 
   return (
     <nav aria-label="Primary navigation">
       <ul className="space-y-0.5 px-2">
-        {visibleRoutes.map((route) => {
+        {visibleRoutes.map((route, index) => {
           const Icon = iconMap[route.path]
+          const group = 'group' in route ? String(route.group) : ''
+          const previous = visibleRoutes[index - 1]
+          const previousGroup = previous && 'group' in previous ? String(previous.group) : ''
 
           return (
             <li key={route.path} className="group relative">
+              {!collapsed && group && group !== previousGroup && <p className="px-3 pb-2 pt-5 text-[10px] font-semibold uppercase tracking-wider text-muted">{group}</p>}
               <NavLink
                 to={prefix + route.path}
                 aria-label={collapsed ? route.label : undefined}
+                title={collapsed ? route.label : undefined}
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   [
-                    'relative flex items-center rounded-sm py-2 text-sm transition-colors',
+                    'relative flex min-h-11 items-center rounded-md py-2.5 text-sm transition-colors',
                     collapsed
                       ? 'justify-center px-2'
                       : 'gap-3 px-3',
@@ -103,14 +106,6 @@ export function ModuleNav({
                 )}
               </NavLink>
 
-              {collapsed && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded bg-ink px-2 py-1 text-xs text-paper opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                >
-                  {route.label}
-                </span>
-              )}
             </li>
           )
         })}

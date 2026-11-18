@@ -42,11 +42,12 @@ export function validateRecord(kind: ResourceKind, values: Record<string, string
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message !== undefined))
 }
 
-/** PATCH preserves existing relationships unless the user explicitly changes them. */
+/** PATCH sends only explicit edits, preserving unrelated server fields and relationships. */
 export function recordMutationValues(kind: ResourceKind, values: Record<string, string>, record?: BusinessRecord) {
   const result = { ...values }
-  if (kind === 'leads' && record && 'customer' in record) {
-    for (const field of ['customer', 'assigned_to'] as const) if (result[field] === (record[field] ?? '')) delete result[field]
+  if (record) {
+    const original = recordValues(kind, record)
+    for (const field of Object.keys(original)) if (result[field] === original[field]) delete result[field]
   }
   return result
 }

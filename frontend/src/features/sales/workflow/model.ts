@@ -74,6 +74,8 @@ export function validateVerification(values: VerificationValues): FieldErrors<Ve
 }
 export function validateBooking(values: BookingValues): FieldErrors<BookingValues> {
   const errors: FieldErrors<BookingValues> = {}
+  if (values.prospectId != null && !isUuid(values.prospectId)) errors.prospectId = 'Choose a valid live prospect.'
+  if (values.prospectId && values.confirmed !== true) errors.confirmed = 'Confirm the booking before saving it.'
   if (values.customerId != null && !isUuid(values.customerId)) errors.customerId = 'Choose a valid customer identifier.'
   if (!values.customer.trim()) errors.customer = 'Enter a customer name.'
   else if (values.customer.trim().length > 200) errors.customer = 'Use 200 characters or fewer.'
@@ -88,6 +90,7 @@ export function validatePayment(values: PaymentValues, bookings: readonly DemoBo
   const errors: FieldErrors<PaymentValues> = {}
   const booking = bookings.find((item) => item.id === values.bookingId)
   if (!booking) errors.bookingId = 'Choose a booking in this organization.'
+  else if (booking.prospectId && !booking.customerId) errors.bookingId = 'Link the confirmed booking to a live customer before recording payment.'
   const amount = parseAmount(values.amount)
   if (amount === null) errors.amount = 'Enter a positive INR amount with at most 2 decimals.'
   else if (booking && amount > bookingSummary(booking, payments).remainingPaise) errors.amount = 'The amount exceeds the booking’s remaining balance.'

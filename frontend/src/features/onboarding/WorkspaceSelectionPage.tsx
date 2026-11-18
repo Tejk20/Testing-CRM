@@ -55,9 +55,9 @@ export function WorkspaceSelectionPage({ service = demoOrganizationService }: { 
             </fieldset>
           )}
           {canOpenDemo ? (
-            <Link to="/dashboard" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-paper hover:bg-forest/90">Open SunRaj demo dashboard</Link>
+            <Link to="/dashboard" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand hover:bg-forest/90">Open SunRaj demo dashboard</Link>
           ) : selected === 'organization-draft' && draft ? (
-            <Link to="/onboarding" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-paper hover:bg-forest/90">Review organization draft</Link>
+            <Link to="/onboarding" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand hover:bg-forest/90">Review organization draft</Link>
           ) : <p role="status" className="text-sm leading-6 text-muted">{selectedWorkspace ? 'This workspace is not connected to a demo dashboard.' : 'Select a preview to continue. No sign-in or workspace permission is implied.'}</p>}
           <p className="text-xs leading-5 text-muted">Drafts exist only while this preview flow is open. Refreshing or opening the demo dashboard clears them.</p>
         </div>

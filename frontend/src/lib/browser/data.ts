@@ -7,5 +7,6 @@ function browserLocks(): Pick<LockManager, 'request'> | null {
   try { return globalThis.navigator?.locks ?? null } catch { return null }
 }
 export function runBrowserExclusive<Value>(key: string, operation: () => Value, locks: Pick<LockManager, 'request'> | null = browserLocks()): Promise<Value> {
-  return Promise.resolve().then(() => typeof locks?.request === 'function' ? locks.request(key, operation) : operation())
+  // Normalize synchronous failures to callback rejections so native lock implementations release the lock.
+  return Promise.resolve().then(() => typeof locks?.request === 'function' ? locks.request(key, async () => operation()) : operation())
 }

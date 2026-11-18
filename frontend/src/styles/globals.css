@@ -15,6 +15,11 @@
   --color-muted: #546055;
   --color-line: #e4e9e1;
   --color-forest: #19351d;
+  --color-forest-hover: #244d2a;
+  --color-on-brand: #ffffff;
+  --color-focus: #19351d;
+  --color-control: #7b897c;
+  --color-overlay: rgb(25 53 29 / 30%);
   --color-accent: #f36b21;
   --color-positive: #1c7a18;
   --color-gold: #c4a24a;
@@ -30,6 +35,26 @@
 
   html {
     color-scheme: light;
+    background: var(--color-canvas);
+    scrollbar-color: var(--color-control) var(--color-canvas);
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-canvas: #101a15;
+    --color-paper: #19261e;
+    --color-ink: #e4eee5;
+    --color-ink-soft: #bccbbe;
+    --color-muted: #a6b7ab;
+    --color-line: #3b4e41;
+    --color-forest: #407a4e;
+    --color-forest-hover: #478053;
+    --color-focus: #9dd5a4;
+    --color-control: #718a79;
+    --color-positive: #8bcf88;
+    --color-gold: #d5b765;
+    --color-danger: #ff9b8f;
+    --color-overlay: rgb(5 12 8 / 70%);
   }
 
   body {
@@ -43,7 +68,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-forest);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
@@ -61,6 +86,24 @@
     cursor: pointer;
   }
 
+  :where(input, textarea, select) {
+    accent-color: var(--color-forest);
+    caret-color: var(--color-ink);
+  }
+
+  :where(option, optgroup, dialog) {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  ::backdrop { background: var(--color-overlay); }
+
+  input:autofill {
+    -webkit-text-fill-color: var(--color-ink);
+    caret-color: var(--color-ink);
+    box-shadow: 0 0 0 1000px var(--color-paper) inset;
+  }
+
   .module-scroll {
     scrollbar-width: none;
   }
@@ -72,5 +115,13 @@
   .sidebar-scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--color-line) transparent;
+  }
+}
+
+@layer utilities {
+  @media (hover: hover) {
+    :where(a, button).bg-forest:not(:disabled):not([aria-disabled='true']):hover {
+      background-color: var(--color-forest-hover);
+    }
   }
 }

@@ -49,8 +49,8 @@ Do **not** run `npm run test:django` for this phase: the existing harness applie
 | http://127.0.0.1:5173/connect/register | LIVE organization + CEO registration |
 | http://127.0.0.1:5173/connect/login | LIVE sign-in; role comes from Django membership |
 | http://127.0.0.1:5173/live/dashboard | CEO overview; other roles redirect to their permitted home |
-| http://127.0.0.1:5173/live/sales | Sales/CEO; Admin can access live leads but lacks demo deal permissions |
-| http://127.0.0.1:5173/live/sales/leads | Requires lead-read permission |
+| http://127.0.0.1:5173/live/sales | Sales/CEO; Admin can access live prospects but lacks demo deal permissions |
+| http://127.0.0.1:5173/live/sales/leads | Requires prospect-read permission |
 | http://127.0.0.1:5173/live/crm | All default roles can read customers; only permitted roles can create/edit |
 | http://127.0.0.1:5173/live/crm/CUSTOMER_UUID | Replace CUSTOMER_UUID with an actual customer ID; tenant-scoped detail |
 | http://127.0.0.1:5173/live/finance | Accounts/CEO payment-review demo |
@@ -73,7 +73,7 @@ Normal login destinations: CEO → dashboard, Sales → sales, Accounts → fina
 1. **Role homes — LIVE.** Sign in separately as each role from `/connect/login`, using local sign-out between users. Check the destinations in the table and sidebar permissions. No unrestricted role/company switcher should appear. Operations/Admin show honest backend-dependency panels, not invented work records.
 2. **Customer details — LIVE.** As Sales, open CRM and click the customer name. Network should show `GET /api/v1/customers/{id}/`. Check all contact/company/GST/address/notes fields. Edit and save; expect PATCH to that detail route, updated details and a success notice.
 3. **Read-only customers — LIVE.** As Accounts or Operations, open the same customer. Details are visible; create/edit controls are absent. A missing/cross-organization UUID shows “Customer unavailable” without another tenant's data.
-4. **Lead relationships — LIVE.** As Sales, create/edit a lead. Select the real customer from “Customer (Django)”; page through customers if needed. Choose “Me” for Assigned to. Save and reopen: links must remain. Edit only the name and save: unchanged relationships are omitted from PATCH. Select “No linked customer” / “Unassigned” to clear them explicitly. Existing other assignees can be retained; selecting arbitrary employees is BLOCKED without a user-list API.
+4. **Prospect relationships — LIVE.** As Sales, create/edit a prospect. Select the real customer from “Customer (Django)”; page through customers if needed. Choose “Me” for Assigned to. Save and reopen: links must remain. Edit only the name and save: unchanged relationships are omitted from PATCH. Select “No linked customer” / “Unassigned” to clear them explicitly. Existing other assignees can be retained; selecting arbitrary employees is BLOCKED without a user-list API.
 5. **Linked booking — DEMO with LIVE customer lookup.** In Sales, choose New booking → Link an existing Django customer. Select the same customer and enter a fictional booking amount of 1000. Save. Open its details and choose “Open linked live customer”: the actual Django profile should open. The booking itself must not POST to Django.
 6. **Legacy/free-text booking — DEMO.** Existing saved free-text bookings must still open, with no customer link silently invented. New free-text bookings remain possible by explicitly choosing “Free-text demo customer.” Customer API failures never silently create a real customer or substitute a sample list.
 7. **Financial workflow — DEMO.** For the fictional 1000 booking, record Cash 200, UPI 300 with a unique fictional digital reference, and Online 100 with a different fictional reference. Submit to Accounts once. Repeating submission must be disabled/rejected until another new receipt exists.
@@ -81,11 +81,11 @@ Normal login destinations: CEO → dashboard, Sales → sales, Accounts → fina
 9. **Sales/CEO status — DEMO.** Return as Sales: the booking shows verified/rejected/pending statuses and the Accounts reason. For this isolated booking, active receipts are 300 and remaining receipt balance is 700. CEO sees verified value 200 and outstanding awaiting verification 800; other existing bookings affect organization totals. Real CRM counts remain separate.
 10. **Refresh — LIVE auth / DEMO persistence.** Reload a protected page. Because JWTs are memory-only, sign-in is required again; an allowed requested URL is restored. Sign back into the same organization/origin: saved demo bookings, customer IDs and decisions remain. No password/token should appear in localStorage.
 11. **Permission change — LIVE.** In a separate platform-admin browser, change the Sales user's membership role to Accounts. In the app choose Refresh access, return to the tab, or wait up to one visible minute. Navigation updates; protected stale forms/data are discarded when permissions change. A now-forbidden Sales route shows Access restricted with a link to the new permitted workspace. A receipt that the same user recorded/submitted remains ineligible for self-review even after this role change. Restore the test role using platform administration when finished.
-12. **Mobile.** At a 390px viewport, check login, sidebar drawer, customer details/edit, lead relationships and booking form. Labels/errors must remain readable, buttons reachable and tables scroll inside their own region without whole-page horizontal overflow.
+12. **Mobile.** At a 390px viewport, check login, sidebar drawer, customer details/edit, prospect relationships and booking form. Labels/errors must remain readable, buttons reachable and tables scroll inside their own region without whole-page horizontal overflow.
 
 ## Negative checks
 
-- **Invalid input:** blank customer/lead name, malformed email, excess field lengths, or more than two estimate/amount decimals must fail validation. Duplicate digital references, zero/negative/overpayment demo receipts must remain blocked.
+- **Invalid input:** blank customer/prospect name, malformed email, excess field lengths, or more than two estimate/amount decimals must fail validation. Duplicate digital references, zero/negative/overpayment demo receipts must remain blocked.
 - **Forbidden routes:** Sales opening `/live/finance` or Accounts opening `/live/sales/leads` must not expose records. Use an address-bar navigation, then authenticate again if reload cleared the session.
 - **Tenant isolation:** in organization B, open organization A's customer UUID. Expect a Django 404/unavailable state. B's customer selector and demo store must not contain A's records. Memberships authorize organization access; URL/role query values do not.
 - **Expired/revoked access:** deactivate a test membership in platform admin, then Refresh access. `/me/`/refresh cannot restore that membership; sign-in is required and the inactive membership must remain denied.
@@ -114,7 +114,7 @@ Open F12 → Network and Console. Inspect the request URL, status and safe Djang
 
 ## Classification and remaining dependencies
 
-- **LIVE:** organization registration/login/me/JWT refresh; permission-aware navigation; customer list/retrieve/create/edit; supported lead fields, customer linking, self/unassignment and preservation of existing relationships.
+- **LIVE:** organization registration/login/me/JWT refresh; permission-aware navigation; customer list/retrieve/create/edit; supported prospect fields, customer linking, self/unassignment and preservation of existing relationships.
 - **DEMO:** bookings with optional live-customer references, Cash/UPI/Online receipt recording, Accounts decisions/audit and CEO financial overview. IDs/name snapshots stay in the organization-scoped local store. Older records normalize a missing customerId to null without writing during read.
 - **BLOCKED:** arbitrary employee selection, tenant user provisioning/activation/ownership management, persistent login/server logout, real deals/bookings/payments/invoices/receivables/financial history, operational fulfilment and financial analytics APIs. No endpoints or successful backend responses were invented.
 

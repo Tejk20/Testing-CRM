@@ -23,7 +23,7 @@ export function createCeoCrmService(client: ApiClient) {
     async load(identity: Identity, options: ServiceRequestOptions = {}): Promise<CeoCrmMetrics> {
       async function read<T>(resource: string, operation: () => Promise<T>): Promise<CrmMetric<T>> {
         throwIfAborted(options.signal)
-        if (identity.role !== 'ceo' || !hasPermission(identity, resource, 'read')) return { state: 'restricted', value: null, message: 'Current CEO and ' + resource + '-read access is required.' }
+        if (identity.role !== 'ceo' || !hasPermission(identity, resource, 'read')) return { state: 'restricted', value: null, message: 'Current CEO and ' + (resource === 'leads' ? 'prospect' : resource) + '-read access is required.' }
         try { const value = await operation(); throwIfAborted(options.signal); return { state: 'ready', value } }
         catch (cause) { throwIfAborted(options.signal); return { state: 'error', value: null, message: djangoErrorMessage(cause) } }
       }

@@ -4,7 +4,7 @@ The original workflow below is preserved. The later integration Phase 2 adds inv
 
 ## Scope and routes
 
-- /live/sales retains the live Django lead/customer summaries and adds functional local demo booking/payment forms.
+- /live/sales retains the live Django prospect/customer summaries and adds functional local demo booking/payment forms.
 - /live/sales/leads and /live/crm keep their existing real CRUD services unchanged.
 - /live/finance uses the existing Finance role guard and payment read permission. It offers pending/verified/rejected/all-submitted views, payment/booking details, search and method filters, review KPIs, decision metadata and audit history. Authorized independent reviewers can approve/reject submissions.
 - Existing /sales, /finance, /dashboard and all other demo routes are unchanged.
@@ -57,7 +57,7 @@ npm run build, npm run lint and npm test. Tests cover the Phase 2 workflow plus 
 
 For repeatable peer-review browser QA, run npm run test:django -- --serve --accounts-qa. This opt-in harness creates random synthetic Sales/Accounts users in one temporary in-memory Django organization, prints their disposable credentials and keeps the backend running after the HTTP contract checks. It does not edit backend files or an existing database. Point a separate Vite process at the printed origin using VITE_API_BASE_URL. Stopping the harness discards the users/database. These fixtures are never part of the application or normal login behavior.
 
-Phase 3 validation: production build and lint pass; all 77 frontend tests pass (12 new decision/review tests). The real Django HTTP contract harness passed auth, refresh, customer/lead CRUD and tenant isolation checks. Browser QA with separate Sales/Accounts users created and submitted Cash/UPI/Online receipts, blocked an empty rejection reason, saved a rejection and approval, exercised status/method/search filters and an empty result, cancelled a draft decision, and restored the saved decisions after refresh and sign-in. Sales showed both decisions, reviewer metadata, reasons and the updated balance. At 390px, document/main widths had no horizontal overflow. Existing /sales, /finance and /dashboard demo screens remained available; the browser console reported no errors.
+Phase 3 validation: production build and lint pass; all 77 frontend tests pass (12 new decision/review tests). The real Django HTTP contract harness passed auth, refresh, customer/prospect CRUD and tenant isolation checks. Browser QA with separate Sales/Accounts users created and submitted Cash/UPI/Online receipts, blocked an empty rejection reason, saved a rejection and approval, exercised status/method/search filters and an empty result, cancelled a draft decision, and restored the saved decisions after refresh and sign-in. Sales showed both decisions, reviewer metadata, reasons and the updated balance. At 390px, document/main widths had no horizontal overflow. Existing /sales, /finance and /dashboard demo screens remained available; the browser console reported no errors.
 
 ## Phase 3 changed files
 

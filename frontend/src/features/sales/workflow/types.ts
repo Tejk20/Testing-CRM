@@ -21,13 +21,15 @@ export type DemoAuditEvent = {
   reason: string | null
   legacy: boolean
 }
-export type BookingValues = { customer: string; customerId?: string | null; title: string; amount: string; date: string; notes: string }
+export type BookingValues = { customer: string; customerId?: string | null; prospectId?: string | null; confirmed?: boolean; title: string; amount: string; date: string; notes: string }
 export type PaymentValues = { bookingId: string; amount: string; method: string; date: string; reference: string; notes: string }
 
 export type DemoBooking = {
   id: string
   customer: string
   customerId?: string | null
+  prospectId?: string | null
+  confirmedAt?: string | null
   title: string
   amountPaise: number
   date: string

@@ -60,6 +60,15 @@ export function Sidebar({ collapsed, onToggleCollapse, isOpen, onClose }: Sideba
   const drawerRef = useRef<HTMLDivElement>(null)
   const prevFocusRef = useRef<HTMLElement | null>(null)
 
+  useEffect(() => {
+    if (!isOpen || typeof window.matchMedia !== 'function') return
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const closeOnDesktop = () => { if (desktop.matches) onClose() }
+    closeOnDesktop()
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  }, [isOpen, onClose])
+
   // ── Focus management: save previous focus, move focus into drawer, restore on close ──
   useEffect(() => {
     if (!isOpen) return
@@ -69,6 +78,7 @@ export function Sidebar({ collapsed, onToggleCollapse, isOpen, onClose }: Sideba
       document.activeElement instanceof HTMLElement ? document.activeElement : null
 
     // Prevent background scroll while drawer is open
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
     // Move focus to the first focusable element inside the drawer
@@ -76,7 +86,7 @@ export function Sidebar({ collapsed, onToggleCollapse, isOpen, onClose }: Sideba
     focusable[0]?.focus()
 
     return () => {
-      document.body.style.overflow = ''
+      document.body.style.overflow = previousOverflow
       // Restore focus to the element that triggered the drawer
       prevFocusRef.current?.focus()
     }
@@ -157,7 +167,7 @@ export function Sidebar({ collapsed, onToggleCollapse, isOpen, onClose }: Sideba
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-expanded={!collapsed}
             aria-controls="sidebar"
-            className="rounded p-1.5 text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             {collapsed ? (
               <ChevronRight size={15} aria-hidden="true" />
@@ -173,7 +183,7 @@ export function Sidebar({ collapsed, onToggleCollapse, isOpen, onClose }: Sideba
       ══════════════════════════════════════════════════════════════════════*/}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-ink/30 md:hidden"
+          className="fixed inset-0 z-40 bg-overlay md:hidden"
           aria-hidden="true"
           onClick={onClose}
         />
@@ -209,7 +219,7 @@ export function Sidebar({ collapsed, onToggleCollapse, isOpen, onClose }: Sideba
             type="button"
             onClick={onClose}
             aria-label="Close navigation menu"
-            className="rounded p-1.5 text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <X size={18} aria-hidden="true" />
           </button>

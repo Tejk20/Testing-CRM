@@ -23,7 +23,7 @@ const deferred = () => { let resolve; const promise = new Promise((done) => { re
 test('all supported roles land in an allowed workspace and missing capabilities fall back safely', () => {
   for (const [role, path] of Object.entries({ ceo: '/dashboard', sales: '/sales', accounts: '/finance', operations: '/operations', admin: '/settings' })) assert.equal(liveHome(identity(role)), '/live' + path)
   assert.equal(liveHome(identity('sales', { permissions: ['customers:read'] })), '/live/crm')
-  assert.equal(liveHome(identity('accounts', { permissions: [] })), '/live/dashboard')
+  assert.equal(liveHome(identity('accounts', { permissions: [] })), '/live/access')
 })
 
 test('post-login destinations retain permitted customer/booking details and reject foreign or forbidden routes', () => {

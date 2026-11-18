@@ -1,6 +1,6 @@
 # Backend API dependencies — Sarvesh
 
-Status: **partially connected**. Local Django code confirms authentication, current identity, customers and leads. See [integration evidence](django-integration.md). The dependencies below remain pending.
+Status: **partially connected**. Local Django code confirms authentication, current identity, customers and prospects. See [integration evidence](django-integration.md). The dependencies below remain pending.
 
 ## Latest staged backend merge — final Sprint 2 boundary
 
@@ -14,7 +14,7 @@ Nihar must confirm whether collections and invoice receivables depend on VERIFIE
 
 ## Integration Phase 1 boundary
 
-The frontend now retrieves customer details, edits supported lead customer relations and offers self/unassignment while preserving existing assignees. An organization-user listing/choice API is still needed for selecting other employees. Django already validates that a selected assignee is an active tenant member; the frontend does not invent a user directory or bypass that check.
+The frontend now retrieves customer details, edits supported prospect/customer relations and offers self/unassignment while preserving existing assignees. An organization-user listing/choice API is still needed for selecting other employees. Django already validates that a selected assignee is an active tenant member; the frontend does not invent a user directory or bypass that check.
 
 Role home routing and `/me/` revalidation are frontend changes only. Organization ownership, tenant user provisioning, role delegation, activation/reset, company switching and persistent-session/server-logout contracts remain backend work. The existing CEO registration and static role policy are unchanged; a business role must not be treated as an ownership assertion. Admin/Operations landing screens show explicit blockers rather than simulated management/fulfilment.
 
@@ -22,7 +22,7 @@ Local demo bookings may store an optional real customer UUID and a name snapshot
 
 ## Confirmed and connected
 
-Organization + CEO registration, login/organization selection, rotating JWT refresh, current identity, customer/lead pagination/create/edit and lead status filtering. Success/error envelopes, Bearer transport, membership/RBAC and CRM-license checks come from executable backend code.
+Organization + CEO registration, login/organization selection, rotating JWT refresh, current identity, customer/prospect pagination/create/edit and prospect status filtering. Success/error envelopes, Bearer transport, membership/RBAC and CRM-license checks come from executable backend code.
 
 ## Integration Phase 2 — Accounts
 
@@ -40,7 +40,7 @@ Manual setup/testing and LIVE/DEMO/BLOCKED scope: [Phase 2 Accounts guide](integ
 
 ### Integration Phase 3
 
-The CEO now reads customer/lead pagination counts via `GET /api/v1/customers/` and `/api/v1/leads/`, requesting `page=1&page_size=1`. The existing `status` lead filter supplies New/Contacted/Qualified/Won/Lost counts. No unsupported period, aggregate, employee, revenue or analytics query is sent. Open leads = New + Contacted + Qualified; Won is current status, not a period conversion or revenue figure. Seven bounded requests are independent snapshots; mismatched lead total/status sums suppress the distribution and derived counts until refresh.
+The CEO now reads customer/prospect pagination counts via `GET /api/v1/customers/` and `/api/v1/leads/`, requesting `page=1&page_size=1`. The existing `status` filter for prospects supplies New/Contacted/Qualified/Won/Lost counts. No unsupported period, aggregate, employee, revenue or analytics query is sent. Open prospects = New + Contacted + Qualified; Won is current status, not a period conversion or revenue figure. Seven bounded requests are independent snapshots; mismatched prospect total/status sums suppress the distribution and derived counts until refresh.
 
 Confirmed routes/serializers/viewsets remain those in `backend/apps/{customers,sales}/`; RBAC and active CRM license are enforced in Django. `backend/apps/finance/urls.py`, `employees/urls.py` and `integrations/analytics/urls.py` still have empty urlpatterns. The `things` router examples in their docstrings are not endpoints. Analytics views/serializers/services contain no frontend-accessible analytical implementation. Existing auth/me/refresh and session guards are reused; no API binding is invented for Nihar's Python functions.
 
@@ -48,7 +48,7 @@ Sarvesh: provide authoritative CEO aggregate/period endpoints for recognized rev
 
 See [Phase 3 manual tests and source classification](integration-phase-3-ceo-testing.md). Booked sales and verification-date collections are local demo activity; issued receivables remain the current Phase 2 balance regardless of the selected activity period. They are never summed with live CRM or future analytics outputs.
 
-Sprint 2 Phase 4 adds a CEO-only overview at `/live/dashboard` from the existing organization-scoped **browser demo store**. It is separate from the live Django customer/lead counts and from `/dashboard`'s static Streamlit sample. The current frontend read gate requires role `ceo`, deal read and payment read access; this is a conservative demo policy, not a new server entitlement.
+Sprint 2 Phase 4 adds a CEO-only overview at `/live/dashboard` from the existing organization-scoped **browser demo store**. It is separate from the live Django customer/prospect counts and from `/dashboard`'s static Streamlit sample. The current frontend read gate requires role `ceo`, deal read and payment read access; this is a conservative demo policy, not a new server entitlement.
 
 Sarvesh: confirm the production aggregate/read contract for booking count/value, submitted/pending/verified/rejected receipts, verified amount, outstanding balances and recent workflow activity. Supply examples, actual routes/methods, response envelopes, pagination, money/currency encoding, date/time-zone semantics, freshness/source metadata and errors. No financial API route or wire format is assumed by this implementation.
 

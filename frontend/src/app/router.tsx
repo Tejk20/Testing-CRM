@@ -1,5 +1,6 @@
 
 import { Navigate, Route, Routes } from 'react-router'
+import { lazy } from 'react'
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage.tsx'
 import { AutomationPage } from '@/features/automation/AutomationPage.tsx'
 import { CrmPage } from '@/features/crm/CrmPage.tsx'
@@ -23,11 +24,19 @@ import { LiveWorkspacePage } from '@/features/auth/live/LiveWorkspacePage.tsx'
 import { RequireLiveSession } from '@/features/auth/live/SessionProvider.tsx'
 import { RequireModuleAccess } from '@/features/auth/live/RequireModuleAccess.tsx'
 import { RecordsPage } from '@/features/records/RecordsPage.tsx'
-import { SalesLeadsPage, SalesWorkspacePage } from '@/features/sales/workspace/SalesWorkspacePage.tsx'
+import { SalesBookingsPage, SalesLeadsPage, SalesWorkspacePage } from '@/features/sales/workspace/SalesWorkspacePage.tsx'
+import { SalesLayout } from '@/features/sales/SalesLayout.tsx'
 import { DemoWorkflowProvider } from '@/features/sales/workflow/DemoWorkflowProvider.tsx'
 import { AccountsQueuePage } from '@/features/finance/AccountsQueuePage.tsx'
 import { CustomerDetailPage } from '@/features/records/CustomerDetailPage.tsx'
 import { LiveRoleWorkspacePage } from '@/features/auth/live/LiveRoleWorkspacePage.tsx'
+import { LiveAccessPage } from '@/features/auth/live/LiveAccessPage.tsx'
+import '@/styles/workspaces.css'
+
+const BookingCreatePage = lazy(() => import('@/features/sales/workspace/BookingCreatePage.tsx').then((module) => ({ default: module.BookingCreatePage })))
+const ProspectDetailPage = lazy(() => import('@/features/sales/prospects/ProspectDetailPage.tsx').then((module) => ({ default: module.ProspectDetailPage })))
+const ConversionPage = lazy(() => import('@/features/sales/prospects/ConversionPage.tsx').then((module) => ({ default: module.ConversionPage })))
+const SalesCustomerPage = lazy(() => import('@/features/sales/prospects/SalesCustomerPage.tsx').then((module) => ({ default: module.SalesCustomerPage })))
 
 export function AppRoutes() {
   return (
@@ -49,6 +58,7 @@ export function AppRoutes() {
             index
             element={<Navigate to="/live/dashboard" replace />}
           />
+          <Route path="access" element={<LiveAccessPage />} />
 
           <Route
             path="dashboard"
@@ -68,22 +78,17 @@ export function AppRoutes() {
           />
 
           <Route path="crm/:customerId" element={<RequireModuleAccess module="/crm"><CustomerDetailPage /></RequireModuleAccess>} />
-          <Route
-            path="sales"
-            element={
-              <RequireModuleAccess module="/sales">
-                <SalesWorkspacePage />
-              </RequireModuleAccess>
-            }
-          />
-          <Route
-            path="sales/leads"
-            element={
-              <RequireModuleAccess module="/sales" permission={{ resource: 'leads', action: 'read' }}>
-                <SalesLeadsPage />
-              </RequireModuleAccess>
-            }
-          />
+          <Route path="sales" element={<RequireModuleAccess module="/sales"><SalesLayout /></RequireModuleAccess>}>
+            <Route index element={<SalesWorkspacePage />} />
+            <Route path="leads" element={<RequireModuleAccess module="/sales" permission={{ resource: 'leads', action: 'read' }}><SalesLeadsPage /></RequireModuleAccess>} />
+            <Route path="prospects" element={<RequireModuleAccess module="/sales" permission={{ resource: 'leads', action: 'read' }}><SalesLeadsPage /></RequireModuleAccess>} />
+            <Route path="prospects/:prospectId" element={<RequireModuleAccess module="/sales" permission={{ resource: 'leads', action: 'read' }}><ProspectDetailPage /></RequireModuleAccess>} />
+            <Route path="prospects/:prospectId/convert" element={<RequireModuleAccess module="/sales" permission={{ resource: 'leads', action: 'read' }}><ConversionPage /></RequireModuleAccess>} />
+            <Route path="bookings" element={<SalesBookingsPage />} />
+            <Route path="bookings/new" element={<BookingCreatePage />} />
+            <Route path="customers" element={<RequireModuleAccess module="/crm"><RecordsPage kind="customers" customerBase="/live/sales/customers" /></RequireModuleAccess>} />
+            <Route path="customers/:customerId" element={<RequireModuleAccess module="/crm"><SalesCustomerPage /></RequireModuleAccess>} />
+          </Route>
 
           <Route
             path="finance"

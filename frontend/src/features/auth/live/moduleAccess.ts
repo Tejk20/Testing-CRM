@@ -1,4 +1,4 @@
-import type { ModulePath } from '@/config/routes.ts'
+import { moduleRoutes, type ModulePath } from '../../../config/routes.ts'
 import type { Identity } from './types.ts'
 import { hasPermission } from './session.ts'
 
@@ -30,7 +30,7 @@ export function canAccessModule(
   identity: Identity,
   path: ModulePath,
 ): boolean {
-  if (path === '/dashboard') return true
+  if (path === '/dashboard') return identity.role === 'ceo'
 
   const requirements = modulePermissions[path]
 
@@ -40,4 +40,12 @@ export function canAccessModule(
   return requirements.some(({ resource, action }) =>
     hasPermission(identity, resource, action),
   )
+}
+
+/** Navigation advertises implemented workspaces, while existing placeholder URLs remain guarded. */
+export function liveNavigation(identity: Identity) {
+  return moduleRoutes.filter((route) => modulePermissions[route.path as keyof typeof modulePermissions] || route.path === '/dashboard')
+    .filter((route) => canAccessModule(identity, route.path))
+    .map((route) => ({ ...route, label: route.path === '/crm' ? 'Customers' : route.path === '/finance' ? 'Accounts' : route.path === '/settings' ? 'Administration' : route.label,
+      group: route.path === '/dashboard' ? 'Overview' : route.path === '/settings' ? 'Administration' : 'Workspaces' }))
 }
