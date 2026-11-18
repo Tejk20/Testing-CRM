@@ -1,5 +1,6 @@
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -29,6 +30,17 @@ def parse_when(value, field, end_of_day=False):
     return dt
 
 
+LIST_PARAMS = [
+    OpenApiParameter("status", str, description="pending | completed | cancelled"),
+    OpenApiParameter("overdue", bool, description="true = pending and past due"),
+    OpenApiParameter("due_from", str, description="ISO date or datetime"),
+    OpenApiParameter("due_to", str, description="ISO date or datetime (a plain date means end of that day)"),
+    OpenApiParameter("lead", str, description="prospect id"),
+    OpenApiParameter("assigned_to", str, description="user id (CEO/Admin only; Sales always see their own)"),
+]
+
+
+@extend_schema_view(list=extend_schema(parameters=LIST_PARAMS))
 class FollowUpViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Scheduled follow-up tasks. Sales see their own; CEO/Admin see everyone's."""
 
@@ -39,6 +51,8 @@ class FollowUpViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
     license_module = "crm"
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):  # schema generation has no logged-in user
+            return FollowUp.objects.none()
         qs = FollowUp.objects.select_related("lead")
         membership = self.request.membership
         if membership.role == Role.SALES.value:
@@ -59,6 +73,7 @@ class FollowUpViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 qs = qs.filter(assigned_to_id=p["assigned_to"])
         return qs.order_by("due_at", "id")
 
+    @extend_schema(request=FollowUpCompleteSerializer, responses=FollowUpSerializer)
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
         followup = self.get_object()

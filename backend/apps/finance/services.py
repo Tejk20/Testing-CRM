@@ -12,7 +12,6 @@ Flow:
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -21,6 +20,7 @@ from apps.rbac.roles import Role
 from apps.sales.models import Deal
 
 from .models import DealPayment
+from .selectors import committed_total
 
 Status = DealPayment.Status
 Mode = DealPayment.Mode
@@ -42,8 +42,6 @@ ALLOWED_TRANSITIONS = {
     (Status.VERIFIED.value, Status.REJECTED.value),  # reject at approval
 }
 
-# Statuses whose amount counts against the deal's outstanding balance.
-COUNTS_AGAINST_DEAL = (Status.PENDING, Status.VERIFIED, Status.APPROVED)
 EDITABLE_STATUSES = {Status.DRAFT.value, Status.REJECTED.value}
 EDITABLE_FIELDS = {"amount", "payment_mode", "reference_number", "received_on", "notes"}
 
@@ -62,6 +60,14 @@ def _require_role(membership, allowed, message):
 def _check_deal_access(membership, deal):
     if deal.salesperson_id != membership.user_id:
         raise PermissionDenied("You can only work on payments for your own deals.")
+
+
+def _require_customer_linked(deal):
+    """A booking made before the customer exists cannot take money yet."""
+    if deal.customer_id is None:
+        raise ValidationError(
+            {"deal": "Link this booking to a customer (convert the prospect) before recording payments."}
+        )
 
 
 def _get_deal_locked(deal_id):
@@ -123,18 +129,14 @@ def _assert_unique_reference(reference, exclude_id=None):
 
 def _assert_fits(deal, amount, exclude_id=None):
     """The amount must not exceed what is still outstanding on the deal."""
-    qs = DealPayment.objects.filter(deal=deal, status__in=COUNTS_AGAINST_DEAL)
-    if exclude_id:
-        qs = qs.exclude(pk=exclude_id)
-    committed = qs.aggregate(total=Sum("amount"))["total"] or Decimal("0")
-    remaining = deal.total_value - committed
+    remaining = deal.total_value - committed_total(deal, exclude_id=exclude_id)
     if amount > remaining:
         raise ValidationError(
             {"amount": f"Amount exceeds the outstanding balance of {remaining}."}
         )
 
 
-def _log(payment, membership, action, from_status="", remarks="", metadata=None):
+def _log(payment, membership, action, from_status="", remarks="", metadata=None, request=None):
     changes = {
         "from_status": _val(from_status),
         "to_status": _val(payment.status),
@@ -147,6 +149,7 @@ def _log(payment, membership, action, from_status="", remarks="", metadata=None)
         changes.update(metadata)
     log_action(
         action=action,
+        request=request,              # adds ip address, user agent and request id
         instance=payment,             # fills resource_type="dealpayment", resource_id=<uuid>
         org_id=payment.organization_id,
         actor=membership.user,
@@ -158,11 +161,12 @@ def _log(payment, membership, action, from_status="", remarks="", metadata=None)
 
 @transaction.atomic
 def create_payment(*, membership, deal_id, amount, payment_mode, received_on,
-                   reference_number="", notes=""):
+                   reference_number="", notes="", request=None):
     """Sales records a payment against a deal. Saved as DRAFT (not yet visible to Accounts)."""
     _require_role(membership, SALES_ROLES, "Only sales users can record payments.")
     deal = _get_deal_locked(deal_id)
     _check_deal_access(membership, deal)
+    _require_customer_linked(deal)
 
     amount = _clean_amount(amount)
     reference = _clean_reference(payment_mode, reference_number)
@@ -180,17 +184,18 @@ def create_payment(*, membership, deal_id, amount, payment_mode, received_on,
         status=Status.DRAFT,
         created_by=membership.user,
     )
-    _log(payment, membership, "payment.created")
+    _log(payment, membership, "payment.created", request=request)
     return payment
 
 
 @transaction.atomic
-def update_payment(*, membership, payment_id, **changes):
+def update_payment(*, membership, payment_id, request=None, **changes):
     """Edit a payment. Only allowed while it is DRAFT or REJECTED."""
     _require_role(membership, SALES_ROLES, "Only sales users can edit payments.")
     payment = _get_payment_locked(payment_id)
     deal = _get_deal_locked(payment.deal_id)
     _check_deal_access(membership, deal)
+    _require_customer_linked(deal)
 
     if _val(payment.status) not in EDITABLE_STATUSES:
         raise ValidationError({"status": "Only draft or rejected payments can be edited."})
@@ -209,19 +214,20 @@ def update_payment(*, membership, payment_id, **changes):
     payment.save()
 
     _log(
-        payment, membership, "payment.updated", from_status=payment.status,
+        payment, membership, "payment.updated", from_status=payment.status, request=request,
         metadata={"fields": {f: {"from": before[f], "to": str(getattr(payment, f))} for f in changes}},
     )
     return payment
 
 
 @transaction.atomic
-def submit_payment(*, membership, payment_id):
+def submit_payment(*, membership, payment_id, request=None):
     """DRAFT (or corrected REJECTED) -> PENDING_ACCOUNTS_VERIFICATION."""
     _require_role(membership, SALES_ROLES, "Only sales users can submit payments.")
     payment = _get_payment_locked(payment_id)
     deal = _get_deal_locked(payment.deal_id)
     _check_deal_access(membership, deal)
+    _require_customer_linked(deal)
     _assert_transition(payment, Status.PENDING)
 
     # Re-check at submit time: the balance may have changed since the draft was saved.
@@ -240,14 +246,14 @@ def submit_payment(*, membership, payment_id):
         "status", "submitted_by", "submitted_at",
         "rejected_by", "rejected_at", "rejection_reason", "updated_at",
     ])
-    _log(payment, membership, "payment.submitted", from_status=from_status)
+    _log(payment, membership, "payment.submitted", from_status=from_status, request=request)
     return payment
 
 
 # ---------------------------------------------------------------- Accounts actions
 
 @transaction.atomic
-def verify_payment(*, membership, payment_id, remarks=""):
+def verify_payment(*, membership, payment_id, remarks="", request=None):
     """PENDING -> VERIFIED: Accounts confirms the money really arrived."""
     _require_role(membership, ACCOUNTS_ROLES, "Only accounts users can verify payments.")
     payment = _get_payment_locked(payment_id)
@@ -261,12 +267,13 @@ def verify_payment(*, membership, payment_id, remarks=""):
     payment.verified_by = membership.user
     payment.verified_at = timezone.now()
     payment.save(update_fields=["status", "verified_by", "verified_at", "updated_at"])
-    _log(payment, membership, "payment.verified", from_status=from_status, remarks=remarks)
+    _log(payment, membership, "payment.verified", from_status=from_status,
+         remarks=remarks, request=request)
     return payment
 
 
 @transaction.atomic
-def approve_payment(*, membership, payment_id, remarks=""):
+def approve_payment(*, membership, payment_id, remarks="", request=None):
     """VERIFIED -> APPROVED: now eligible for invoice preparation. A separate step on purpose."""
     _require_role(membership, ACCOUNTS_ROLES, "Only accounts users can approve payments.")
     payment = _get_payment_locked(payment_id)
@@ -282,12 +289,13 @@ def approve_payment(*, membership, payment_id, remarks=""):
     payment.approved_by = membership.user
     payment.approved_at = timezone.now()
     payment.save(update_fields=["status", "approved_by", "approved_at", "updated_at"])
-    _log(payment, membership, "payment.approved", from_status=from_status, remarks=remarks)
+    _log(payment, membership, "payment.approved", from_status=from_status,
+         remarks=remarks, request=request)
     return payment
 
 
 @transaction.atomic
-def reject_payment(*, membership, payment_id, reason):
+def reject_payment(*, membership, payment_id, reason, request=None):
     """PENDING or VERIFIED -> REJECTED. A reason is mandatory."""
     _require_role(membership, ACCOUNTS_ROLES, "Only accounts users can reject payments.")
     reason = (reason or "").strip()
@@ -296,6 +304,11 @@ def reject_payment(*, membership, payment_id, reason):
 
     payment = _get_payment_locked(payment_id)
     _assert_transition(payment, Status.REJECTED)
+
+    # Same maker-checker rule as verify/approve: Accounts cannot reject their own submission
+    # (e.g. a former Sales user later promoted to Accounts).
+    if membership.user_id in (payment.created_by_id, payment.submitted_by_id):
+        raise PermissionDenied("You cannot reject a payment you recorded or submitted.")
 
     from_status = payment.status
     payment.status = Status.REJECTED
@@ -309,5 +322,6 @@ def reject_payment(*, membership, payment_id, reason):
         "status", "rejected_by", "rejected_at", "rejection_reason",
         "verified_by", "verified_at", "updated_at",
     ])
-    _log(payment, membership, "payment.rejected", from_status=from_status, remarks=reason)
+    _log(payment, membership, "payment.rejected", from_status=from_status,
+         remarks=reason, request=request)
     return payment

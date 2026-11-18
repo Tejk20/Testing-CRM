@@ -131,7 +131,11 @@ SIMPLE_JWT = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Snatcho Analytical CRM API",
-    "DESCRIPTION": "Multi-tenant CRM, finance and licensing backend.",
+    "DESCRIPTION": (
+        "Multi-tenant CRM, finance and licensing backend. "
+        "Every response is wrapped as {success, data} (lists: data = {count, next, previous, results}) "
+        "or {success: false, error: {code, message, details, request_id}}; the schemas below show the content of `data`."
+    ),
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }

@@ -1,9 +1,12 @@
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.customers.serializers import CustomerSerializer
 
+from .deal_serializers import DealSerializer as DealSchemaRef
 from .models import FollowUp, LeadStatusEvent, ProspectInteraction
+from .serializers import LeadSerializer as LeadSchemaRef
 
 
 class InteractionSerializer(serializers.ModelSerializer):
@@ -44,6 +47,7 @@ class FollowUpSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.BooleanField())
     def get_is_overdue(self, obj):
         return obj.status == FollowUp.Status.PENDING and obj.due_at < timezone.now()
 
@@ -74,19 +78,31 @@ class ConvertSerializer(serializers.Serializer):
 
 
 class ConvertResultSerializer(serializers.Serializer):
+    """Documentation shape of the convert response; the view fills it from plain objects."""
+
     lead = serializers.SerializerMethodField()
     deal = serializers.SerializerMethodField()
     customer = serializers.SerializerMethodField()
     customer_created = serializers.BooleanField()
     already_converted = serializers.BooleanField()
 
+    @extend_schema_field(LeadSchemaRef)
     def get_lead(self, obj):
         from .serializers import LeadSerializer
         return LeadSerializer(obj["lead"]).data
 
+    @extend_schema_field(DealSchemaRef)
     def get_deal(self, obj):
         from .deal_serializers import DealSerializer
         return DealSerializer(obj["deal"]).data
 
+    @extend_schema_field(CustomerSerializer)
     def get_customer(self, obj):
         return CustomerSerializer(obj["customer"]).data
+
+
+class InteractionCreatedSerializer(serializers.Serializer):
+    """Shape of the 201 response when an interaction is logged (documentation only)."""
+
+    interaction = InteractionSerializer()
+    followup = FollowUpSerializer(allow_null=True)

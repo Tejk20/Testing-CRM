@@ -1,5 +1,6 @@
 """Role -> permission matrix. Permissions look like "resource:action".
-Actions: read, create, update, delete, approve, export.  "*" is a wildcard.
+Actions: read, create, update, delete, approve, export, plus the payment workflow
+actions submit, verify and reject.  "*" is a wildcard.
 
 This is a STARTING matrix - it gets finalised in deliverable 5 (roles & permissions).
 """
@@ -16,6 +17,8 @@ ROLE_PERMISSIONS = {
         "customers:*",
         "leads:*",
         "audit:read",
+        "deals:read",
+        "payments:read",
     },
     Role.SALES: {
         "customers:read",
@@ -24,11 +27,21 @@ ROLE_PERMISSIONS = {
         "leads:*",
         "deals:*",
         "tasks:*",
+        # Payment workflow: Sales records and submits. Never verifies or approves.
+        "payments:read",
+        "payments:create",
+        "payments:update",
+        "payments:submit",
     },
     Role.ACCOUNTS: {
         "customers:read",
+        "deals:read",
         "invoices:*",
-        "payments:*",
+        # Payment workflow: Accounts verifies, approves or rejects. Never records or submits.
+        "payments:read",
+        "payments:verify",
+        "payments:approve",
+        "payments:reject",
         "expenses:*",
         "refunds:*",
         "ledgers:read",

@@ -20,10 +20,13 @@ class LeadSerializer(serializers.ModelSerializer):
             "estimated_value",
             "assigned_to",
             "customer",
+            "converted_at",
+            "converted_by",
+            "converted_deal",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "converted_at", "converted_by", "converted_deal", "created_at", "updated_at"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
