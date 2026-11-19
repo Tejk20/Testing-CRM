@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 
 
-class ImmutableError(Exception):
+class ImmutableError(PermissionError):
     pass
 
 

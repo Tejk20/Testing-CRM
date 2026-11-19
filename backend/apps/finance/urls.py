@@ -1,9 +1,8 @@
-"""Register this module's routers here, e.g.:
-
 from rest_framework.routers import SimpleRouter
-router = SimpleRouter()
-router.register("things", ThingViewSet, basename="thing")
-urlpatterns = router.urls
-"""
 
-urlpatterns = []
+from .views import DealPaymentViewSet
+
+router = SimpleRouter()
+router.register("deal-payments", DealPaymentViewSet, basename="deal-payment")
+
+urlpatterns = router.urls
