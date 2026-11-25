@@ -2,6 +2,7 @@ import { moduleRoutes } from '../config/routes.ts'
 
 export function navigationContext(pathname: string, search = '') {
   const path = pathname.replace(/^\/live(?=\/|$)/, '')
+  if (path === '/excel-email-campaign') return { title: 'Excel email campaign', parent: null }
   const module = moduleRoutes.find((route) => path === route.path || path.startsWith(route.path + '/'))
   if (!module) return { title: 'Organization access', parent: null }
   const parent = { label: module.path === '/finance' ? 'Accounts' : module.label, to: '/live' + module.path }

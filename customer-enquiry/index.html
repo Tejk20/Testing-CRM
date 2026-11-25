@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer enquiry</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./form.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Contact our team</h1>
+    <form>
+      <p>Tell us what you need and we’ll get your enquiry to the right team.</p>
+      <label>Name<input name="name" autocomplete="name" maxlength="120" required></label>
+      <label>Email<input name="email" autocomplete="email" type="email" maxlength="254" required></label>
+      <label>What is your enquiry about?
+        <select name="department" required>
+          <option value="" disabled selected>Choose a topic</option>
+          <option value="sales">Product, service or quote</option>
+          <option value="accounts">Billing or payment question</option>
+          <option value="operations">Existing order or service support</option>
+        </select>
+      </label>
+      <label>Subject<input name="subject" maxlength="100" required></label>
+      <label>Message<textarea name="message" rows="5" maxlength="2000" required></textarea></label>
+      <small>Please leave passwords and payment details out of your message.</small>
+      <p id="error" role="alert" hidden></p>
+      <button type="submit">Submit enquiry</button>
+    </form>
+    <section id="confirmation" tabindex="-1" hidden>
+      <h2>Enquiry received</h2>
+      <p>Thank you. Our team can follow up at the email address you provided.</p>
+    </section>
+  </main>
+</body>
+</html>

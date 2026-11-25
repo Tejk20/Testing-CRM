@@ -1,0 +1,211 @@
+{
+  "id": "crmCeoDigest01",
+  "name": "CRM CEO exception digest",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Preview digest only",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "0dd8f815-47da-4b82-a269-a4d7a69e29c1",
+      "position": [
+        0,
+        -110
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Daily at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "id": "b6b4e591-4095-4c16-a368-b615c1260e58",
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read scoped CRM digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "23bc8206-ad0e-4af7-9ee8-0a2b9974d2a6",
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8012/api/v1/integrations/automation/ceo-digest/scheduled/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Build CEO email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "a9f61c23-8139-4f3c-8f22-6e28b2861206",
+      "position": [
+        510,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst digest = response.data;\nif (response.success !== true || !digest || !/^\\d{4}-\\d{2}-\\d{2}$/.test(digest.date) || !/^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$/.test(digest.recipient)) {\n  throw new Error('CRM returned an invalid CEO digest.');\n}\nconst counts = [digest.overdue_manual_tasks, digest.manual_tasks_due_later_today, digest.unassigned_tasks];\nif (digest.followups !== null) counts.push(digest.followups?.overdue, digest.followups?.due_later_today);\nif (counts.some(count => !Number.isSafeInteger(count) || count < 0)) throw new Error('CRM returned invalid counts.');\nconst crmOrigin = 'http://127.0.0.1:5175';\nconst followups = digest.followups;\nconst subject = `CEO exception digest | ${digest.date}`;\nconst body = [\n  `${digest.organization} | ${digest.date} (${digest.timezone})`,\n  '',\n  `Overdue Sales follow-ups: ${followups?.overdue ?? 'Unavailable'}`,\n  `Sales follow-ups due later today: ${followups?.due_later_today ?? 'Unavailable'}`,\n  `Overdue manual tasks: ${digest.overdue_manual_tasks}`,\n  `Manual tasks due later today: ${digest.manual_tasks_due_later_today}`,\n  `Unassigned Action Center tasks: ${digest.unassigned_tasks}`,\n  '',\n  `Open the CEO Action Center: ${crmOrigin}/live/dashboard#ceo-action-center`,\n  `Open Sales prospects: ${crmOrigin}/live/sales/prospects`,\n].join('\\n');\nreturn [{json:{to:digest.recipient,subject,body,sendScheduled:$('Daily at 9 AM').isExecuted && $execution.mode === 'production'}}];"
+      }
+    },
+    {
+      "name": "Scheduled run only?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "1f668b9a-efec-4e93-95fa-aa5955234b46",
+      "position": [
+        760,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2dfd0abc-756f-49ff-af02-b2ee7a2dfddf",
+              "leftValue": "={{ $json.sendScheduled }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Send CEO digest with Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "id": "cfaf0d15-d30a-4829-87fe-af74ef78fe96",
+      "position": [
+        1010,
+        -100
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Show preview without sending",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "id": "0489a85c-3400-437c-a41a-4cd89a25d4ec",
+      "position": [
+        1010,
+        100
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Preview digest only": {
+      "main": [
+        [
+          {
+            "node": "Read scoped CRM digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Read scoped CRM digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read scoped CRM digest": {
+      "main": [
+        [
+          {
+            "node": "Build CEO email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build CEO email": {
+      "main": [
+        [
+          {
+            "node": "Scheduled run only?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scheduled run only?": {
+      "main": [
+        [
+          {
+            "node": "Send CEO digest with Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show preview without sending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

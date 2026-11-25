@@ -4,6 +4,7 @@ import {
   FileText,
   Landmark,
   LayoutDashboard,
+  Mail,
   PackageOpen,
   Settings,
   TrendingUp,
@@ -109,6 +110,20 @@ export function ModuleNav({
             </li>
           )
         })}
+        {isLive && identity && (
+          <li>
+            <NavLink
+              to="/live/excel-email-campaign"
+              aria-label={collapsed ? 'Excel email campaign' : undefined}
+              title={collapsed ? 'Excel email campaign' : undefined}
+              onClick={onNavigate}
+              className={({ isActive }) => `flex min-h-11 items-center rounded-md text-sm ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'} ${isActive ? 'bg-canvas font-semibold text-ink' : 'text-muted hover:bg-canvas hover:text-ink'}`}
+            >
+              <Mail size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              {!collapsed && <span className="truncate">Excel email campaign</span>}
+            </NavLink>
+          </li>
+        )}
       </ul>
     </nav>
   )

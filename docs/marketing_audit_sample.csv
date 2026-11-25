@@ -1,0 +1,4 @@
+Address,Status Code,Content Type,Title 1,Meta Description 1,H1-1
+https://example.test/offers,200,text/html,,Travel offers,Travel offers
+https://example.test/missing,404,text/html,,,
+https://example.test/contact,200,text/html,Contact,,Contact us

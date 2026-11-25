@@ -2,7 +2,11 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { lazy } from 'react'
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage.tsx'
+import { ActionCenter } from '@/features/automation/ActionCenter.tsx'
 import { AutomationPage } from '@/features/automation/AutomationPage.tsx'
+import { ExcelEmailCampaignPage } from '@/features/automation/ExcelEmailCampaignPage.tsx'
+import { AutomationOAuthCallback } from '@/features/automation/OAuthCallback.tsx'
+import { MarketingPreparationPage } from '@/features/automation/MarketingPreparationPage.tsx'
 import { CrmPage } from '@/features/crm/CrmPage.tsx'
 import { DashboardPage } from '@/features/dashboard/DashboardPage.tsx'
 import { FinancePage } from '@/features/finance/FinancePage.tsx'
@@ -41,6 +45,7 @@ const SalesCustomerPage = lazy(() => import('@/features/sales/prospects/SalesCus
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="automation/oauth/callback" element={<AutomationOAuthCallback />} />
       {/* Django authentication */}
       <Route path="connect" element={<AuthLayout live />}>
         <Route
@@ -59,6 +64,8 @@ export function AppRoutes() {
             element={<Navigate to="/live/dashboard" replace />}
           />
           <Route path="access" element={<LiveAccessPage />} />
+          <Route path="excel-email-campaign" element={<ExcelEmailCampaignPage />} />
+          <Route path="marketing-performance" element={<MarketingPreparationPage />} />
 
           <Route
             path="dashboard"
@@ -112,7 +119,7 @@ export function AppRoutes() {
             path="analytics"
             element={
               <RequireModuleAccess module="/analytics">
-                <AnalyticsPage />
+                <div className="space-y-6"><ActionCenter collapsible section="analytics" /><AnalyticsPage /></div>
               </RequireModuleAccess>
             }
           />
@@ -121,7 +128,7 @@ export function AppRoutes() {
             path="reports"
             element={
               <RequireModuleAccess module="/reports">
-                <ReportsPage />
+                <div className="space-y-6"><ActionCenter collapsible section="reports" /><ReportsPage /></div>
               </RequireModuleAccess>
             }
           />

@@ -18,6 +18,9 @@ import { createRecordMutation, RecordWriteUncertainError } from './mutation.ts'
 import { CustomerPicker } from './CustomerPicker.tsx'
 import { createRecordsService, leadStatuses, type BusinessRecord, type ResourceKind } from './service.ts'
 import { filterProspectPage } from '@/features/sales/prospects/selectors.ts'
+import { ActionCenter } from '@/features/automation/ActionCenter.tsx'
+import { EmbeddedEmailPanel } from '@/features/automation/EmbeddedEmailPanel.tsx'
+import { MarketingPreparationLink } from '@/features/automation/MarketingPreparationLink.tsx'
 
 type RecordsService = ReturnType<typeof createRecordsService>
 export function RecordEditor({ kind, record, service, customerLinkMode = 'edit', onSaved, onCancel }: {
@@ -105,6 +108,9 @@ export function RecordsPage({ kind, customerBase = '/live/crm', customerLinkMode
   return <PageFrame workspace title={editor ? (editor === 'new' ? 'Create ' : 'Edit ') + (kind === 'customers' ? 'customer' : 'prospect') : kind === 'customers' ? 'Customers' : 'Prospect Master'} description={kind === 'customers' ? 'Customer records for your connected organization.' : 'Live prospect records from Django. Calls and financial workflows are separately labelled browser demos.'} width="full" showStageNote={false} eyebrow={<><span>{identity?.organization.name}</span><Badge>Live API</Badge></>} action={canCreate && !editor && <button type="button" onClick={() => { setEditor('new'); setNotice(false) }} className="min-h-11 rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand">Add {kind === 'customers' ? 'customer' : 'prospect'}</button>}>
     <div className="space-y-5">
       {notice && <FormNotice focusOnMount>Record saved to your organization.</FormNotice>}
+      {canRead && !editor && <MarketingPreparationLink />}
+      {canRead && !editor && <EmbeddedEmailPanel />}
+      {kind === 'customers' && canRead && !editor && <ActionCenter collapsible section="customers" />}
       {editor && (editor === 'new' ? canCreate : canEdit) && <RecordEditor key={editor === 'new' ? 'new' : editor.id} kind={kind} customerLinkMode={customerLinkMode} record={editor === 'new' ? undefined : editor} service={service} onSaved={saved} onCancel={() => { setEditor(null); setAttempt((value) => value + 1) }} />}
       {!editor && <div className="space-y-5"><div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
         {kind === 'leads' && <TextField id="prospect-search" name="search" label="Search this prospect page" type="search" placeholder="Name, ID, email, phone or source" value={search} onChange={(event) => setSearch(event.target.value)} hint="Search applies to the currently loaded page. Status filtering is server-side; use Previous/Next to inspect other pages." />}

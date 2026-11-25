@@ -29,6 +29,8 @@ Colour tokens come from the prototype: forest `#19351D`, canvas `#F7F8F4`, line 
 
 ## Run locally
 
+For the CRM with Excel email automation on Windows, use the [CRM and n8n launcher guide](../workflows/n8n/README.md).
+
 From `frontend/`:
 
 ```bash

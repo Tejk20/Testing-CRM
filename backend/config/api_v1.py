@@ -6,7 +6,10 @@ To add a module: create apps/<module>/urls.py with a router, add the app to INST
 
 from django.urls import include, path
 
+from apps.integrations.automation.public_enquiry import PublicEnquiryView
+
 urlpatterns = [
+    path("public/enquiries/", PublicEnquiryView.as_view()),
     # platform layer
     path("auth/", include("apps.accounts.urls")),
     path("", include("apps.organizations.urls")),

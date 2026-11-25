@@ -19,6 +19,8 @@ import { formatCurrency, formatNumber } from '@/lib/format.ts'
 import { activityDrilldown, bookingDrilldown, canViewCeoWorkflow, selectCeoWorkflow } from './workflowOverview.ts'
 import { CeoCrmSummary } from './CeoCrmSummary.tsx'
 import { CeoPerformance } from './CeoPerformance.tsx'
+import { ActionCenter } from '@/features/automation/ActionCenter.tsx'
+import { CeoDigestCard } from '@/features/automation/CeoDigestCard.tsx'
 
 const money = (paise: number | null) => formatCurrency(paise === null ? null : paise / 100, 'INR', 2)
 const linkStyle = 'inline-flex min-h-10 items-center rounded-sm text-sm font-medium underline underline-offset-4'
@@ -82,11 +84,22 @@ function WorkflowOverview() {
 
 export function LiveCeoDashboard() {
   const { identity } = useLiveSession()
-  useEffect(() => { document.getElementById('main')?.scrollTo(0, 0) }, [])
+  useEffect(() => {
+    if (window.location.hash === '#ceo-action-center') {
+      const target = document.getElementById('ceo-action-center')
+      const details = target?.closest('details')
+      if (details) details.open = true
+      target?.scrollIntoView()
+      return
+    }
+    document.getElementById('main')?.scrollTo(0, 0)
+  }, [])
   if (!identity || identity.role !== 'ceo') return null
   return <PageFrame title="CEO Command Centre" description="Track bookings, payment reviews and balances for your organization." width="full" showStageNote={false} eyebrow={<><span>{identity.organization.name}</span><span aria-hidden="true">/</span><span>CEO workspace</span></>}>
     <div className="space-y-6">
       <CeoCrmSummary />
+      <CeoDigestCard />
+      <ActionCenter collapsible />
       <section aria-labelledby="browser-workflow-title" className="space-y-5">
         <div className="flex flex-wrap items-center gap-3"><h2 id="browser-workflow-title" className="text-base font-semibold">Sales → Accounts overview</h2><Badge tone="attention">Browser-only demo</Badge></div>
         <DemoWorkflowNotice />

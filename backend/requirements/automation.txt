@@ -1,0 +1,2 @@
+-r base.txt
+cryptography>=46,<51

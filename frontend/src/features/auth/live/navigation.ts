@@ -17,6 +17,8 @@ export function liveDestination(identity: Identity, requested?: unknown): string
   const path = url.pathname.slice('/live'.length)
   if (path === '/dashboard') return canAccessModule(identity, '/dashboard') ? url.pathname + url.search : liveHome(identity)
   if (path === '/access') return liveHome(identity)
+  if (path === '/excel-email-campaign') return url.pathname + url.search
+  if (path === '/marketing-performance') return ['ceo', 'admin', 'sales'].includes(identity.role) ? url.pathname + url.search : liveHome(identity)
   if ((path === '/sales/leads' || path.startsWith('/sales/prospects')) && !hasPermission(identity, 'leads', 'read')) return liveHome(identity)
   if (path.startsWith('/sales/bookings') && !hasPermission(identity, 'deals', 'read')) return liveHome(identity)
   if (path === '/sales/bookings/new' && !hasPermission(identity, 'deals', 'create')) return liveHome(identity)

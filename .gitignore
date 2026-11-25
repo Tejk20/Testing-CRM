@@ -24,3 +24,6 @@ data/processed/
 *.sqlite3-wal
 *.sqlite3-shm
 *.sqlite3-journal
+
+/customer-enquiry/.vite/
+/outputs/
