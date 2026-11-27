@@ -24,7 +24,7 @@ type Config = {
   now?: () => Date
   exclusive?: <Result>(operation: () => Result) => Promise<Result>
 }
-type StoreAction = 'create' | 'record' | 'submit' | 'verify' | 'invoice-create' | 'invoice-edit' | 'invoice-issue'
+type StoreAction = 'reset' | 'create' | 'record' | 'submit' | 'verify' | 'invoice-create' | 'invoice-edit' | 'invoice-issue'
 export function createDemoSalesStore(config: Config) {
   const key = demoStorageKey(config.organizationId)
   const now = config.now ?? (() => new Date())
@@ -48,7 +48,7 @@ export function createDemoSalesStore(config: Config) {
   }
   function authorize(action: StoreAction) {
     const identity = config.getIdentity()
-    const allowed = identity && (action === 'invoice-create' ? invoiceAccess(identity).create : action === 'invoice-edit' ? invoiceAccess(identity).edit : action === 'invoice-issue' ? invoiceAccess(identity).issue : workflowAccess(identity)[action])
+    const allowed = identity && (action === 'reset' ? identity.role === 'ceo' : action === 'invoice-create' ? invoiceAccess(identity).create : action === 'invoice-edit' ? invoiceAccess(identity).edit : action === 'invoice-issue' ? invoiceAccess(identity).issue : workflowAccess(identity)[action])
     if (!identity || identity.organization.id !== config.organizationId || !allowed) {
       throw new DemoWorkflowError('Your current session does not allow this demo action in this organization.')
     }
@@ -73,12 +73,21 @@ export function createDemoSalesStore(config: Config) {
     queue = next.catch(() => {})
     return next
   }
+  function markPending(data: DemoSalesData, identity: Identity, payment: DemoPayment) {
+    payment.status = 'pending-accounts'
+    payment.submittedAt = now().toISOString()
+    payment.submittedBy = identity.user.id
+    data.audit.push(makeAudit('payment-submitted', payment.bookingId, payment.id, payment.submittedAt, actorSnapshot(identity)))
+  }
   reload()
   return {
     key,
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     reload,
+    resetDemo() {
+      return transact('reset', (data) => Object.assign(data, decodeDemoSales(null, config.organizationId)))
+    },
     createBooking(values: BookingValues, requestId: string, options?: ServiceRequestOptions) {
       return transact('create', (data, identity) => {
         const errors = validateBooking(values)
@@ -112,8 +121,9 @@ export function createDemoSalesStore(config: Config) {
         return booking
       }, options)
     },
-    recordPayment(values: PaymentValues, requestId: string, options?: ServiceRequestOptions) {
+    recordPayment(values: PaymentValues, requestId: string, options?: ServiceRequestOptions & { submitForReview?: boolean }) {
       return transact('record', (data, identity) => {
+        if (options?.submitForReview) authorize('submit')
         if (!text(requestId, 128)) throw new DemoWorkflowError('A submission identifier is required.')
         const fields = { bookingId: values.bookingId, amountPaise: parseAmount(values.amount), method: values.method,
           date: values.date, reference: values.method === 'cash' ? '' : values.reference.trim(), notes: values.notes.trim() }
@@ -128,6 +138,7 @@ export function createDemoSalesStore(config: Config) {
           createdAt: now().toISOString(), createdBy: identity.user.id, status: 'recorded', submittedAt: null, submittedBy: null, decision: null }
         data.payments.unshift(payment)
         data.audit.push(makeAudit('payment-recorded', payment.bookingId, payment.id, payment.createdAt, actorSnapshot(identity)))
+        if (options?.submitForReview) markPending(data, identity, payment)
         return payment
       }, options)
     },
@@ -138,12 +149,7 @@ export function createDemoSalesStore(config: Config) {
         if (booking.prospectId && !booking.customerId) throw new DemoWorkflowError('Link this prospect booking to a live customer before submitting payments.')
         const eligible = data.payments.filter((payment) => payment.bookingId === bookingId && payment.status === 'recorded')
         if (!eligible.length) throw new DemoWorkflowError('There are no new payments to submit. Existing submissions remain in the queue.')
-        for (const payment of eligible) {
-          payment.status = 'pending-accounts'
-          payment.submittedAt = now().toISOString()
-          payment.submittedBy = identity.user.id
-          data.audit.push(makeAudit('payment-submitted', payment.bookingId, payment.id, payment.submittedAt, actorSnapshot(identity)))
-        }
+        for (const payment of eligible) markPending(data, identity, payment)
         return eligible.length
       }, options)
     },

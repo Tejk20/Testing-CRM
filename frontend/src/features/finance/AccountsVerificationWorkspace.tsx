@@ -17,7 +17,7 @@ import { formatCurrency, formatNumber } from '@/lib/format.ts'
 import { VerificationForm } from './VerificationForm.tsx'
 
 const money = (paise: number) => formatCurrency(paise / 100, 'INR', 2)
-const initialFilters: ReviewFilters = { status: 'pending-accounts', search: '', method: '' }
+const initialFilters: ReviewFilters = { status: 'all', search: '', method: '' }
 
 export function AccountsVerificationWorkspace() {
   const { identity } = useLiveSession()
@@ -29,6 +29,7 @@ export function AccountsVerificationWorkspace() {
   })
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get('payment'))
   const [decision, setDecision] = useState<VerificationValues['outcome'] | null>(null)
+  const [reviewStatus, setReviewStatus] = useState<VerificationValues['outcome'] | ''>('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const details = useRef<HTMLDivElement>(null)
@@ -54,6 +55,8 @@ export function AccountsVerificationWorkspace() {
   }
   function decided(payment: DemoPayment) {
     setDecision(null)
+    setReviewStatus('')
+    setFilters((previous) => ({ ...previous, status: 'all' }))
     setNotice(payment.status === 'verified' ? 'Demo payment approved. Sales and the audit history are updated.' : 'Demo payment rejected. Sales can see the reason and record a distinct replacement receipt.')
   }
   const columns: TableColumn<DemoPayment>[] = [
@@ -64,8 +67,8 @@ export function AccountsVerificationWorkspace() {
     { id: 'method', label: 'Method / reference', render: (payment) => <div className="max-w-44 whitespace-normal break-words"><p>{paymentLabels[payment.method]}</p><p className="mt-1 text-xs text-muted">{payment.reference || 'Cash receipt'}</p></div> },
     { id: 'amount', label: 'Amount (INR)', align: 'right', render: (payment) => money(payment.amountPaise) },
     { id: 'date', label: 'Payment date', render: (payment) => payment.date },
-    { id: 'status', label: 'Review status', render: (payment) => <PaymentStatusBadge status={payment.status} /> },
-    { id: 'action', label: 'Details', render: (payment) => <button type="button" disabled={busy} onClick={() => { setSelectedId(payment.id); setDecision(null); setNotice(null) }} className="min-h-10 rounded-sm font-medium underline underline-offset-4 disabled:opacity-40" aria-label={'Review payment ' + paymentReference(payment)}>{payment.status === 'pending-accounts' ? 'Review payment' : 'View decision'}</button> },
+    { id: 'status', label: 'Accounts review', render: (payment) => <PaymentStatusBadge status={payment.status} /> },
+    { id: 'action', label: 'Details', render: (payment) => <button type="button" disabled={busy} onClick={() => { setSelectedId(payment.id); setDecision(null); setReviewStatus(''); setNotice(null) }} className="min-h-10 rounded-sm font-medium underline underline-offset-4 disabled:opacity-40" aria-label={'Review payment ' + paymentReference(payment)}>{payment.status === 'pending-accounts' ? 'Review payment' : 'View decision'}</button> },
   ]
   return <div className="space-y-6">
     {notice && <FormNotice focusOnMount>{notice}</FormNotice>}
@@ -78,9 +81,9 @@ export function AccountsVerificationWorkspace() {
         <fieldset disabled={busy} className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_200px_160px_auto]">
           <legend className="sr-only">Payment review filters</legend>
           <TextField id="review-search" name="search" label="Search payments" type="search" placeholder="Customer, booking or transaction reference" value={filters.search} onChange={(event) => changeFilters({ search: event.target.value })} />
-          <SelectField id="review-status" name="status" label="Review status" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value as ReviewFilters['status'] })}><option value="pending-accounts">Pending</option><option value="verified">Verified</option><option value="rejected">Rejected</option><option value="all">All submitted</option></SelectField>
+          <SelectField id="review-status" name="status" label="Accounts review" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value as ReviewFilters['status'] })}><option value="pending-accounts">Awaiting review</option><option value="verified">Verified</option><option value="rejected">Rejected</option><option value="all">All submitted</option></SelectField>
           <SelectField id="review-method" name="method" label="Payment method" value={filters.method} onChange={(event) => changeFilters({ method: event.target.value as ReviewFilters['method'] })}><option value="">All methods</option>{Object.entries(paymentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SelectField>
-          <button type="button" onClick={() => changeFilters(initialFilters)} disabled={!filters.search && !filters.method && filters.status === 'pending-accounts'} className="min-h-11 rounded-md border border-line px-3 py-2.5 text-sm font-medium disabled:opacity-40">Reset filters</button>
+          <button type="button" onClick={() => changeFilters(initialFilters)} disabled={!filters.search && !filters.method && filters.status === initialFilters.status} className="min-h-11 rounded-md border border-line px-3 py-2.5 text-sm font-medium disabled:opacity-40">Reset filters</button>
         </fieldset>
         <p role="status" className="text-xs text-muted">{rows.length} submitted payment{rows.length === 1 ? '' : 's'} match this view.</p>
         {rows.length ? <DataTable caption="Organization-scoped demo payment reviews" rows={rows} columns={columns} rowKey={(payment) => payment.id} />
@@ -106,13 +109,20 @@ export function AccountsVerificationWorkspace() {
             <h3 className="text-sm font-semibold">Linked booking</h3>
             <p className="text-sm font-medium">{booking.title}</p><p className="text-sm text-muted">{booking.customer}</p>
             <p className="text-xs text-muted">{bookingReference(booking)} · {booking.date}</p>
-            <dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted">Booking amount</dt><dd className="mt-1">{money(booking.amountPaise)}</dd></div><div><dt className="text-xs text-muted">Active receipt balance</dt><dd className="mt-1">{money(summary.recordedPaise)}</dd></div></dl>
+            <dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted">Booking amount</dt><dd className="mt-1">{money(booking.amountPaise)}</dd></div><div><dt className="text-xs text-muted">Verified payments</dt><dd className="mt-1">{money(summary.verifiedPaise)}</dd></div><div><dt className="text-xs text-muted">Amount still to verify</dt><dd className="mt-1">{money(booking.amountPaise - summary.verifiedPaise)}</dd></div><div><dt className="text-xs text-muted">Booking payment status</dt><dd className="mt-1">{summary.verifiedPaise === booking.amountPaise ? 'Fully verified' : summary.verifiedPaise > 0 ? 'Partially verified' : 'Awaiting verification'}</dd></div></dl>
             {booking.notes && <p className="whitespace-pre-wrap break-words text-sm text-ink-soft">{booking.notes}</p>}
           </section>
         </div>
         {selected.decision && <section aria-label="Decision metadata" className="space-y-2 rounded-md border border-line bg-canvas p-4 text-sm"><h3 className="font-semibold">Decision recorded</h3><p><ActorLabel actor={selected.decision.by} /> · <time dateTime={selected.decision.at}>{formatWorkflowTime(selected.decision.at)}</time></p><p className="text-xs text-muted">{selected.decision.outcome === 'rejected' ? 'Rejection reason' : 'Decision note'}</p><p className="whitespace-pre-wrap break-words">{selected.decision.reason || 'No note provided.'}</p></section>}
         {decision ? <VerificationForm key={selected.id + decision} payment={selected} outcome={decision} onDone={decided} onCancel={() => setDecision(null)} onBusy={setBusy} />
-          : selected.status === 'pending-accounts' && (block ? <FormNotice>{block}</FormNotice> : <div className="flex flex-wrap gap-3"><button type="button" onClick={() => setDecision('verified')} className="min-h-11 rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand">Approve payment</button><button type="button" onClick={() => setDecision('rejected')} className="min-h-11 rounded-md border border-danger/30 px-4 py-2.5 text-sm font-medium text-danger">Reject payment</button></div>)}
+          : selected.status === 'pending-accounts' && (block ? <FormNotice>{block}</FormNotice> : <div className="flex flex-wrap items-end gap-3">
+            <SelectField id="payment-review-decision" label="Update review status" value={reviewStatus} onChange={(event) => setReviewStatus(event.target.value as typeof reviewStatus)}>
+              <option value="">Awaiting review</option>
+              <option value="verified">Verified</option>
+              <option value="rejected">Rejected</option>
+            </SelectField>
+            <button type="button" disabled={!reviewStatus} onClick={() => { if (reviewStatus) setDecision(reviewStatus) }} className="min-h-11 rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-on-brand disabled:opacity-40">Continue</button>
+          </div>)}
         <AuditHistory data={data} bookingId={booking.id} paymentId={selected.id} />
       </div>
     </SectionCard></div>}

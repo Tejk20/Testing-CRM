@@ -7,6 +7,12 @@ import type { BookingStatus, BookingValues, DemoBooking, DemoPayment, PaymentSta
 
 export const MAX_AMOUNT_PAISE = 99_999_999_999
 export const paymentLabels = { cash: 'Cash', upi: 'UPI', online: 'Online' } as const
+export const bookingPaymentLabels = {
+  unpaid: 'Awaiting payment',
+  partial: 'Partially paid',
+  paid: 'Paid in full',
+}
+
 export const bookingStatusLabels: Record<BookingStatus, string> = {
   'awaiting-payment': 'Awaiting payment', 'payment-recorded': 'Payment recorded', 'pending-accounts': 'Pending Accounts',
   verified: 'Verified', 'partially-verified': 'Partially verified', 'payment-rejected': 'Payment rejected',
@@ -56,7 +62,9 @@ export function bookingSummary(booking: DemoBooking, payments: readonly DemoPaym
   const status: BookingStatus = pending.length ? 'pending-accounts' : unsubmitted.length ? 'payment-recorded'
     : verifiedPaise === booking.amountPaise ? 'verified' : rejected.length ? 'payment-rejected'
       : verified.length ? 'partially-verified' : 'awaiting-payment'
-  return { status, linked, pending, unsubmitted, verified, rejected, verifiedPaise, recordedPaise, remainingPaise: booking.amountPaise - recordedPaise }
+  const remainingPaise = booking.amountPaise - recordedPaise
+  const paymentStatus: keyof typeof bookingPaymentLabels = remainingPaise === 0 ? 'paid' : recordedPaise > 0 ? 'partial' : 'unpaid'
+  return { status, paymentStatus, linked, pending, unsubmitted, verified, rejected, verifiedPaise, recordedPaise, remainingPaise }
 }
 export function verificationBlock(identity: Identity, payment: DemoPayment): string | null {
   if (!workflowAccess(identity).verify) return 'Verification requires payment-read and approval permissions. Sales users cannot verify payments.'

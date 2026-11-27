@@ -33,3 +33,10 @@ For public use, host the contents of `customer-enquiry/` on a separate HTTPS sit
 ## Future changes
 
 Add an entry whenever a feature or workflow changes. Record the date, the change, any setup or migration steps, and how it was verified.
+
+### 2026-11-27
+
+- Sales now shows booking payment progress and the remaining balance, with Accounts review shown separately. A new receipt can be saved for later or submitted for review immediately.
+- Accounts can verify or reject submitted receipts and see the verified total and balance still to verify.
+- The CEO can reset browser-only Sales and Accounts demo records from the booking register.
+- Added an on-demand n8n workflow for sending a demo CEO digest. See the n8n setup guide for credential setup.

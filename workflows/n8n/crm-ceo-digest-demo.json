@@ -1,0 +1,119 @@
+{
+  "id": "crmCeoDigestDemo",
+  "name": "CRM CEO digest - send demo now",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Send demo now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "0dd8f815-47da-4b82-a269-a4d7a69e29c1",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Read scoped CRM digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "23bc8206-ad0e-4af7-9ee8-0a2b9974d2a6",
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8012/api/v1/integrations/automation/ceo-digest/scheduled/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Build CEO email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "a9f61c23-8139-4f3c-8f22-6e28b2861206",
+      "position": [
+        510,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst digest = response.data;\nif (response.success !== true || !digest || !/^\\d{4}-\\d{2}-\\d{2}$/.test(digest.date) || !/^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$/.test(digest.recipient)) {\n  throw new Error('CRM returned an invalid CEO digest.');\n}\nconst counts = [digest.overdue_manual_tasks, digest.manual_tasks_due_later_today, digest.unassigned_tasks];\nif (digest.followups !== null) counts.push(digest.followups?.overdue, digest.followups?.due_later_today);\nif (counts.some(count => !Number.isSafeInteger(count) || count < 0)) throw new Error('CRM returned invalid counts.');\nconst crmOrigin = 'http://127.0.0.1:5175';\nconst followups = digest.followups;\nconst subject = `CEO exception digest | ${digest.date}`;\nconst body = [\n  `${digest.organization} | ${digest.date} (${digest.timezone})`,\n  '',\n  `Overdue Sales follow-ups: ${followups?.overdue ?? 'Unavailable'}`,\n  `Sales follow-ups due later today: ${followups?.due_later_today ?? 'Unavailable'}`,\n  `Overdue manual tasks: ${digest.overdue_manual_tasks}`,\n  `Manual tasks due later today: ${digest.manual_tasks_due_later_today}`,\n  `Unassigned Action Center tasks: ${digest.unassigned_tasks}`,\n  '',\n  `Open the CEO Action Center: ${crmOrigin}/live/dashboard#ceo-action-center`,\n  `Open Sales prospects: ${crmOrigin}/live/sales/prospects`,\n].join('\\n');\nreturn [{json:{to:digest.recipient,subject:'[DEMO] '+subject,body}}];"
+      }
+    },
+    {
+      "name": "Send CEO digest with Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "id": "cfaf0d15-d30a-4829-87fe-af74ef78fe96",
+      "position": [
+        760,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": false
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "connections": {
+    "Send demo now": {
+      "main": [
+        [
+          {
+            "node": "Read scoped CRM digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read scoped CRM digest": {
+      "main": [
+        [
+          {
+            "node": "Build CEO email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build CEO email": {
+      "main": [
+        [
+          {
+            "node": "Send CEO digest with Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

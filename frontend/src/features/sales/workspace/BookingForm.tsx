@@ -9,7 +9,7 @@ import { SectionCard } from '@/components/ui/SectionCard.tsx'
 import { usePreviewForm } from '@/hooks/usePreviewForm.ts'
 import { useRecordId } from '@/hooks/useRecordId.ts'
 import { useDemoSales } from '../workflow/context.ts'
-import { todayDate, validateBooking } from '../workflow/model.ts'
+import { todayDate, validateBooking, workflowAccess } from '../workflow/model.ts'
 import { workflowErrorMessage } from '../workflow/store.ts'
 import type { BookingValues, DemoBooking } from '../workflow/types.ts'
 import type { Lead } from '@/features/records/service.ts'
@@ -18,12 +18,14 @@ import { parseAmount } from '../workflow/model.ts'
 import { ApiError } from '@/lib/api/errors.ts'
 import { djangoErrorMessage } from '@/lib/api/django.ts'
 
-export function BookingForm({ onSaved, onCancel, prospect, onCreate }: { onSaved: (booking: DemoBooking) => void; onCancel: () => void; prospect?: Lead; onCreate?: (values: BookingValues, id: string, options: ServiceRequestOptions) => Promise<DemoBooking> }) {
+export function BookingForm({ onSaved, onCancel, prospect, onCreate }: { onSaved: (booking: DemoBooking, recordPayment: boolean) => void; onCancel: () => void; prospect?: Lead; onCreate?: (values: BookingValues, id: string, options: ServiceRequestOptions) => Promise<DemoBooking> }) {
   const { identity } = useLiveSession()
   const canLink = !!identity && hasPermission(identity, 'customers', 'read')
   const [source, setSource] = useState(canLink ? 'django' : 'demo')
   const { store } = useDemoSales()
   const requestId = useRecordId()
+  const canRecordPayment = !!identity && workflowAccess(identity).record
+  const [recordPayment, setRecordPayment] = useState(false)
   const form = usePreviewForm({
     initialValues: { customer: prospect?.name ?? '', customerId: prospect?.customer ?? null, prospectId: prospect?.id ?? null, confirmed: false, title: '', amount: prospect && parseAmount(prospect.estimated_value) !== null ? prospect.estimated_value : '', date: todayDate(), notes: '' } as BookingValues,
     validate: (values) => {
@@ -32,7 +34,7 @@ export function BookingForm({ onSaved, onCancel, prospect, onCreate }: { onSaved
       return errors
     },
     submit: (values, options) => onCreate ? onCreate(values, requestId(), options) : store.createBooking(values, requestId(), options),
-    onSuccess: onSaved, getErrorMessage: (cause) => cause instanceof ApiError ? djangoErrorMessage(cause) : workflowErrorMessage(cause),
+    onSuccess: (booking) => onSaved(booking, canRecordPayment && recordPayment), getErrorMessage: (cause) => cause instanceof ApiError ? djangoErrorMessage(cause) : workflowErrorMessage(cause),
   })
   return <SectionCard appearance="section" title="Booking information" description="Review the contact, service and confirmation before saving this demo booking.">
     <form noValidate onSubmit={form.handleSubmit} aria-busy={form.pending}>
@@ -49,7 +51,13 @@ export function BookingForm({ onSaved, onCancel, prospect, onCreate }: { onSaved
           <TextField id="booking-title" name="title" label="Title / service" required maxLength={200} value={form.values.title} error={form.errors.title} onChange={(event) => form.setValue('title', event.target.value)} />
           <TextField id="booking-amount" name="amount" label="Booking amount (INR)" required inputMode="decimal" placeholder="0.00" value={form.values.amount} error={form.errors.amount} onChange={(event) => form.setValue('amount', event.target.value)} />
           <TextField id="booking-date" name="date" label="Booking date" type="date" required value={form.values.date} error={form.errors.date} onChange={(event) => form.setValue('date', event.target.value)} />
-        </div></section>
+          {canRecordPayment && <SelectField id="booking-payment-status" label="Payment status" value={recordPayment ? 'received' : 'awaiting'} onChange={(event) => setRecordPayment(event.target.value === 'received')}>
+            <option value="awaiting">Awaiting payment</option>
+            <option value="received">Payment received — record receipt</option>
+          </SelectField>}
+        </div>
+        <p className="text-xs text-muted">Record the amount actually received. Accounts verifies the receipt after Sales submits it.</p>
+        </section>
         <section className="workspace-form-section" aria-label="Booking notes and confirmation"><h3>Notes and confirmation</h3>
         <TextAreaField id="booking-notes" name="notes" label="Notes" maxLength={2000} value={form.values.notes} error={form.errors.notes} onChange={(event) => form.setValue('notes', event.target.value)} />
         {prospect && <div><label className="flex items-start gap-3 text-sm"><input type="checkbox" name="confirmed" checked={form.values.confirmed === true} aria-invalid={!!form.errors.confirmed} aria-describedby={form.errors.confirmed ? 'booking-confirmed-error' : undefined} onChange={(event) => form.setValue('confirmed', event.target.checked)} className="mt-1" />The prospect has confirmed this booking.</label>{form.errors.confirmed && <p id="booking-confirmed-error" role="alert" className="mt-2 text-sm text-danger">{form.errors.confirmed}</p>}</div>}

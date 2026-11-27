@@ -17,3 +17,7 @@ The launcher starts Django on port 8012, the CRM frontend on 5175, and n8n on 56
 5. Open [Excel email campaign](http://127.0.0.1:5175/live/excel-email-campaign) in the signed-in CRM. Enter a campaign prompt, open the upload form, sign in to n8n if prompted and submit an Excel file with `Name` and `Email` columns. Submission triggers n8n to prepare drafts. Gmail sends only after the review page is confirmed with `SEND`.
 
 The CEO digest uses a separate workflow. For a hosted CRM, set `VITE_N8N_EXCEL_EMAIL_FORM_URL` to the published HTTPS form URL before building the frontend. Keep local environment files, credentials, and n8n databases outside Git.
+
+## Send a CEO digest during a demo
+
+Import `crm-ceo-digest-demo.json` as a separate workflow. In **Read scoped CRM digest** and **Send CEO digest with Gmail**, select the same credential types used by the scheduled digest and save the workflow. Run **Send demo now** manually. The email uses the current CRM counts, goes to the configured CEO digest recipient, and has a **[DEMO]** subject prefix. This workflow does not need to be published.

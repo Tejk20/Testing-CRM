@@ -478,3 +478,31 @@ test('missing audit events, inconsistent metadata, self-verification and blank p
     assert.throws(() => decodeDemoSales(JSON.stringify(data), 'org-a'), /unavailable/)
   }
 })
+
+test('recording and submitting a receipt together only queues the new receipt and is safe to retry', async () => {
+  const { store } = setup()
+  await store.createBooking(booking, 'booking-one')
+  await store.recordPayment(payment('booking-one'), 'saved-receipt')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const submitted = await store.recordPayment(payment('booking-one', { amount: '125.00' }), 'submitted-receipt', { submitForReview: true })
+    assert.equal(submitted.status, 'pending-accounts')
+  }
+  const { payments, audit } = store.getSnapshot().data
+  assert.equal(payments.find((item) => item.id === 'saved-receipt').status, 'recorded')
+  assert.equal(audit.filter((event) => event.action === 'payment-submitted').length, 1)
+})
+
+test('Sales payment progress reflects partial and full receipts while Accounts review is pending', async () => {
+  const { store } = setup()
+  const saved = await store.createBooking(booking, 'progress-booking')
+  const summary = () => bookingSummary(saved, store.getSnapshot().data.payments)
+  assert.equal(summary().paymentStatus, 'unpaid')
+  await store.recordPayment(payment(saved.id, { amount: '300' }), 'partial', { submitForReview: true })
+  assert.equal(summary().paymentStatus, 'partial')
+  assert.equal(summary().remainingPaise, 70000)
+  assert.equal(summary().status, 'pending-accounts')
+  await store.recordPayment(payment(saved.id, { amount: '700' }), 'final', { submitForReview: true })
+  assert.equal(summary().paymentStatus, 'paid')
+  assert.equal(summary().remainingPaise, 0)
+  assert.equal(summary().status, 'pending-accounts')
+})
