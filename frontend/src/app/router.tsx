@@ -177,7 +177,7 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route
           index
-          element={<Navigate to="/dashboard" replace />}
+          element={<Navigate to="/connect/login" replace />}
         />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="crm" element={<CrmPage />} />

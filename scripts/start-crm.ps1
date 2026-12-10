@@ -30,7 +30,7 @@ function Get-HttpStatus([string]$Url) {
 function Start-LocalService($Service) {
     $connection = [System.Net.Sockets.TcpClient]::new()
     try {
-        $listening = $connection.ConnectAsync('127.0.0.1', $Service.Port).Wait(500) -and $connection.Connected
+        $listening = $connection.ConnectAsync(([uri]$Service.Url).Host, $Service.Port).Wait(500) -and $connection.Connected
     } catch {
         $listening = $false
     } finally {
@@ -49,7 +49,8 @@ $env:N8N_HOST = 'localhost'
 $env:N8N_PORT = '5678'
 $services = @(
     @{ Name = 'Django'; Port = 8012; Url = 'http://127.0.0.1:8012/health/'; Executable = $python; Arguments = 'manage.py runserver 127.0.0.1:8012 --noreload'; Directory = $backend; Process = $null }
-    @{ Name = 'CRM frontend'; Port = 5175; Url = 'http://127.0.0.1:5175/connect/login'; Executable = $node; Arguments = 'node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5175 --strictPort'; Directory = $frontend; Process = $null }
+    @{ Name = 'CRM frontend'; Port = 5174; Url = 'http://localhost:5174/connect/login'; Executable = $node; Arguments = 'node_modules/vite/bin/vite.js --host localhost --port 5174 --strictPort'; Directory = $frontend; Process = $null }
+    @{ Name = 'Legacy CRM link redirect'; Port = 5175; Url = 'http://127.0.0.1:5175/connect/login'; ReadyStatus = '307'; Executable = $node; Arguments = 'node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5175 --strictPort'; Directory = $frontend; Process = $null }
     @{ Name = 'Customer enquiry form'; Port = 5176; Url = 'http://127.0.0.1:5176/'; Executable = $node; Arguments = 'node_modules/vite/bin/vite.js ../customer-enquiry --host 127.0.0.1 --port 5176 --strictPort'; Directory = $frontend; Process = $null }
     @{ Name = 'n8n'; Port = 5678; Url = 'http://localhost:5678/healthz/readiness'; Executable = $node; Arguments = ('"' + $n8n + '" start'); Directory = $root; Process = $null }
 )
@@ -59,7 +60,8 @@ $deadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
 $pending = $services
 do {
     $pending = @($pending | Where-Object {
-        if ((Get-HttpStatus $_.Url) -eq '200') { return $false }
+        $readyStatus = if ($_.ReadyStatus) { $_.ReadyStatus } else { '200' }
+        if ((Get-HttpStatus $_.Url) -eq $readyStatus) { return $false }
         if ($_.Process -and $_.Process.HasExited) { throw "$($_.Name) stopped during startup. Check its local setup and port $($_.Port)." }
         return $true
     })
@@ -67,7 +69,7 @@ do {
 } while ($pending.Count -gt 0 -and [DateTime]::UtcNow -lt $deadline)
 
 if ($pending.Count -gt 0) { throw "Services did not become ready: $($pending.Name -join ', ')." }
-Write-Host 'CRM sign-in: http://127.0.0.1:5175/connect/login'
+Write-Host 'CRM sign-in: http://localhost:5174/connect/login'
 Write-Host 'Customer enquiry form: http://127.0.0.1:5176/'
 Write-Host 'n8n editor:  http://localhost:5678'
 $formStatus = Get-HttpStatus $env:VITE_N8N_EXCEL_EMAIL_FORM_URL

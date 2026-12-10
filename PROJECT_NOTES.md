@@ -18,7 +18,7 @@
 
 | Service | Local address |
 | --- | --- |
-| CRM | http://127.0.0.1:5175/connect/login |
+| CRM | http://localhost:5174/connect/login |
 | Standalone customer form | http://127.0.0.1:5176/ |
 | n8n | http://localhost:5678 |
 

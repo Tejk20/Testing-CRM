@@ -1,0 +1,401 @@
+{
+  "name": "CRM WhatsApp campaign",
+  "active": false,
+  "nodes": [
+    {
+      "id": "5f6df7c7-0f7c-44c1-9928-00f3fb1692a9",
+      "name": "Upload WhatsApp workbook",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "formTitle": "WhatsApp customer campaign",
+        "formDescription": "Generate a one-time code in CRM, then upload an .xlsx workbook with Name, Phone and WhatsApp Opt In. Use an approved template with one body parameter for the customer name.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "One-time CRM campaign code",
+              "fieldName": "campaignCode",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Approved template name",
+              "fieldName": "templateName",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Template language code",
+              "fieldName": "language",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Excel workbook",
+              "fieldName": "data",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".xlsx",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Prepare previews",
+          "appendAttribution": false,
+          "path": "crm-whatsapp-campaign"
+        },
+        "responseMode": "lastNode",
+        "authentication": "n8nUserAuth",
+        "requireExecuteAccess": true
+      },
+      "webhookId": "2add02c1-0570-45c5-9dec-9d546c1a534b"
+    },
+    {
+      "id": "d6ab308d-b71c-4814-9182-738acd76a335",
+      "name": "Read workbook",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        250,
+        0
+      ],
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "={{ $binary?.data ? \"data\" : Object.keys($binary ?? {})[0] ?? \"data\" }}",
+        "options": {
+          "headerRow": false,
+          "includeEmptyCells": true
+        }
+      }
+    },
+    {
+      "id": "c9600e36-c59f-44fe-a749-d2dc75297a65",
+      "name": "Prepare template preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const upload = $('Upload WhatsApp workbook').first().json;\nconst campaignCode = String(upload.campaignCode ?? '').trim();\nconst template = String(upload.templateName ?? '').trim();\nconst language = String(upload.language ?? '').trim();\nconst [header = [], ...rows] = $input.all().map(item => item.json.row ?? []);\nconst fields = header.map(value => String(value ?? '').trim().toLowerCase());\nconst required = ['name', 'phone', 'whatsapp opt in'];\nconst invalidHeader = required.some(field => fields.filter(value => value === field).length !== 1);\nconst issues = [];\nconst recipients = [];\nconst seen = new Set();\nconst escape = value => String(value).replace(/[&<>\"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[char]));\nif (!/^[A-Za-z0-9_-]{43}$/.test(campaignCode) || invalidHeader || !/^[a-z0-9_]{1,512}$/.test(template) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language)) {\n  return [{json:{ready:0,summary:'Check the CRM campaign code, required headers, template name and language.'}}];\n}\nfor (const [index, row] of rows.entries()) {\n  const [name, phone, consent] = required.map(field => String(row[fields.indexOf(field)] ?? '').trim());\n  if (!name && !phone && !consent) continue;\n  const normalizedPhone = phone.replace(/[\\s()-]/g, '');\n  if (!name || name.length > 100 || /[\\r\\n\\t]/.test(name) || !/^\\+?[1-9]\\d{7,14}$/.test(normalizedPhone) || consent.toLowerCase() !== 'yes') {\n    issues.push('Row ' + (index + 2) + ': missing name, invalid international phone, or WhatsApp opt-in missing.');\n    continue;\n  }\n  const to = normalizedPhone.replace(/^\\+/, '');\n  if (seen.has(to)) {\n    issues.push('Row ' + (index + 2) + ': duplicate number.');\n    continue;\n  }\n  seen.add(to);\n  recipients.push({to, name, template, language});\n}\nif (recipients.length > 10) return [{json:{ready:0,summary:'Use up to 10 eligible recipients per workbook.'}}];\nconst summary = 'Eligible recipients: ' + recipients.length + '. Skipped rows: ' + issues.length + '.';\nconst issueList = '<ul>' + issues.slice(0,50).map(issue => '<li>' + escape(issue) + '</li>').join('') + '</ul>';\nconst html = '<p>' + escape(summary) + '</p><p>Approved template: ' + escape(template) + ' (' + escape(language) + '). Personalization field: customer name.</p><ul>' +\n  recipients.map(({to,name}) => '<li>+' + escape(to) + ' — ' + escape(name) + '</li>').join('') + '</ul>' + issueList;\nreturn [{json:{ready:recipients.length,summary:summary+' '+issues.slice(0,10).join(' '),html,recipients}}];"
+      }
+    },
+    {
+      "id": "d8d362c7-04d7-4939-b069-0c845408a93d",
+      "name": "Eligible recipients?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        750,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8f576db9-6276-4de8-9768-5f0923f21cd5",
+              "leftValue": "={{ $json.ready ?? 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c97884b6-731e-4290-8bd7-8b8111e3ed90",
+      "name": "Review WhatsApp campaign",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "operation": "page",
+        "defineForm": "json",
+        "jsonOutput": "={{ JSON.stringify([{fieldType:'html',elementName:'drafts',html:$json.html},{fieldLabel:'Type SEND to approve these WhatsApp messages',fieldName:'confirmation',fieldType:'text',requiredField:true}]) }}",
+        "options": {
+          "formTitle": "Review WhatsApp recipients",
+          "buttonLabel": "Send WhatsApp messages"
+        }
+      },
+      "webhookId": "39869704-7e5f-4e34-83b7-d8a3279fb0fe"
+    },
+    {
+      "id": "668ffaac-8f02-4914-9755-a5b0bde536c3",
+      "name": "Send confirmed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1250,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "62e0d430-4019-4173-92c6-2ce058a4a3d8",
+              "leftValue": "={{ $json.confirmation === 'SEND' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0424ad26-33f2-46c8-9dc8-252a21b191ad",
+      "name": "Create WhatsApp requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const upload = $('Upload WhatsApp workbook').first().json;\nconst preview = $('Prepare template preview').first().json;\nconst [first] = preview.recipients;\nreturn [{ json: {\n  code: String(upload.campaignCode).trim(),\n  template: first.template,\n  language: first.language,\n  recipients: preview.recipients.map(({to, name}) => ({to, name})),\n} }];"
+      }
+    },
+    {
+      "id": "f6966ae7-c2b3-4df0-9116-6e5408a3e975",
+      "name": "Send approved template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1750,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8012/api/v1/integrations/automation/whatsapp/campaign/send/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-CRM-WhatsApp-Campaign",
+              "value": "={{ $json.code }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({template: $json.template, language: $json.language, recipients: $json.recipients}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "de8a3b22-ab90-4f4d-8b32-865c1f39fc11",
+      "name": "Summarize responses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst response = item.data ?? item;\nconst expected = $('Create WhatsApp requests').first().json.recipients.length;\nif (!Array.isArray(response.results)) {\n  return [{json:{summary:'CRM did not return a campaign result. Check the execution and CRM logs before attempting another campaign.'}}];\n}\nconst accepted = response.results.filter(row => row.status === 'accepted').length;\nconst rejected = response.results.filter(row => row.status === 'rejected').length;\nconst unconfirmed = expected - accepted - rejected;\nreturn [{json:{summary:`Accepted by Meta: ${accepted}. Rejected: ${rejected}. Unconfirmed: ${unconfirmed}. Acceptance does not confirm delivery. Check the results before retrying.`}}];"
+      }
+    },
+    {
+      "id": "24342374-bf6a-4bf4-8bba-5dfebdfbe452",
+      "name": "Show WhatsApp results",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2250,
+        0
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "options": {},
+        "completionTitle": "WhatsApp send results",
+        "completionMessage": "={{ $json.summary }}"
+      }
+    },
+    {
+      "id": "fb2ef547-af1f-46bc-8ec7-23fbf70dfd99",
+      "name": "No eligible recipients",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1000,
+        260
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "options": {},
+        "completionTitle": "Nothing to send",
+        "completionMessage": "={{ $json.summary }}"
+      }
+    },
+    {
+      "id": "7d10d8f9-7fc6-4a4b-a5bb-bac3cb7fb3ba",
+      "name": "WhatsApp canceled",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1500,
+        260
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "options": {},
+        "completionTitle": "Send canceled",
+        "completionMessage": "No WhatsApp messages were sent."
+      }
+    }
+  ],
+  "connections": {
+    "Upload WhatsApp workbook": {
+      "main": [
+        [
+          {
+            "node": "Read workbook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read workbook": {
+      "main": [
+        [
+          {
+            "node": "Prepare template preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare template preview": {
+      "main": [
+        [
+          {
+            "node": "Eligible recipients?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eligible recipients?": {
+      "main": [
+        [
+          {
+            "node": "Review WhatsApp campaign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No eligible recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review WhatsApp campaign": {
+      "main": [
+        [
+          {
+            "node": "Send confirmed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send confirmed?": {
+      "main": [
+        [
+          {
+            "node": "Create WhatsApp requests",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp canceled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create WhatsApp requests": {
+      "main": [
+        [
+          {
+            "node": "Send approved template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send approved template": {
+      "main": [
+        [
+          {
+            "node": "Summarize responses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize responses": {
+      "main": [
+        [
+          {
+            "node": "Show WhatsApp results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

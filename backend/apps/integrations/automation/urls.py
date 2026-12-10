@@ -5,8 +5,12 @@ from . import mail_views as mail
 from . import action_views as actions
 from .ceo_digest import CeoDigestView, ScheduledCeoDigestView
 from . import marketing_views as marketing
+from . import whatsapp_views as whatsapp
 
 urlpatterns = [
+    path("whatsapp/sender/", whatsapp.WhatsAppSenderView.as_view()),
+    path("whatsapp/campaign/code/", whatsapp.WhatsAppCampaignCodeView.as_view()),
+    path("whatsapp/campaign/send/", whatsapp.WhatsAppCampaignSendView.as_view()),
     path("ceo-digest/", CeoDigestView.as_view()),
     path("ceo-digest/scheduled/", ScheduledCeoDigestView.as_view()),
     path("marketing/", marketing.MarketingOverviewView.as_view()),
